@@ -21,6 +21,7 @@ public class TournamentBracketOverlay : MonoBehaviour
 
     public static void Show(bool spectator)
     {
+        TrucoEventSystem.Ensure();
         Ensure().Display(spectator);
     }
 
@@ -347,6 +348,19 @@ public class TournamentBracketOverlay : MonoBehaviour
             Hide();
             return;
         }
+        // VOLVER must never silently drop a player who is still competing: ask first, and
+        // "SEGUIR AQUÍ" only closes the bracket so the player keeps their seat.
+        if (MultiplayerController.IsStillCompeting())
+        {
+            TrucoConfirmDialog.Show("¿ABANDONAR EL TORNEO?", MultiplayerController.LeaveWarning(), "SEGUIR AQUÍ", "ABANDONAR",
+                LeaveNow, () => Hide());
+            return;
+        }
+        LeaveNow();
+    }
+
+    void LeaveNow()
+    {
         gameObject.SetActive(false);
         _ = MultiplayerController.LeaveTournamentByPlayerAsync(() =>
         {

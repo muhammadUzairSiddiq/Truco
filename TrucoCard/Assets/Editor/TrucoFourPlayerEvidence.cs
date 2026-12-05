@@ -59,7 +59,7 @@ public static class TrucoFourPlayerEvidence
                 "Offline Unity 4-player scenario with synthetic snapshots and Photon actor properties.\n" +
                 "PASS: 0–3 confirmed registrations cannot start or assign a match.\n" +
                 "PASS: Transitioning events remain visible to the fourth player and existing entrants remain recoverable.\n" +
-                "PASS: One published semifinal never unlocks a four-player bracket.\n" +
+                "PASS: A published semifinal seats only its own two players.\n" +
                 "PASS: Four confirmed registrations can start, then all four perspectives resolve to exactly two semifinals.\n" +
                 "PASS: The fourth perspective can recover its table from the confirmed match row even without localAssignment.\n" +
                 "PASS: Each simulated table rejects missing, inactive, foreign and stale-readiness peers.\n" +
@@ -107,8 +107,8 @@ public static class TrucoFourPlayerEvidence
         SetReady(partialStart.matches[0], 0, 1);
         partialStart.localAssignment = Assign(partialStart.matches[0]);
         var pending = Read(partialStart, 0);
-        Require(!TrucoTournamentService.HasCompleteOpeningRound(pending) && TrucoTournamentService.AssignedTable(pending) == null,
-            "One published semifinal cannot unlock a four-player bracket.");
+        Require(!TrucoTournamentService.HasCompleteOpeningRound(pending) && TrucoTournamentService.AssignedTable(pending)?.matchIndex == 0,
+            "A published semifinal seats its own two players even before the other table is published.");
 
         var perspectives = new Snapshot[4];
         for (int player = 0; player < perspectives.Length; player++)

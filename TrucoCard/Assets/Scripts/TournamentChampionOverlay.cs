@@ -13,10 +13,12 @@ public class TournamentChampionOverlay : MonoBehaviour
 
     public static void Show(int prizeTrucoins, string tournamentName = null, bool paymentConfirmed = false)
     {
+        TrucoEventSystem.Ensure();
         Ensure().Display(prizeTrucoins, tournamentName, paymentConfirmed);
     }
     public static void ShowAuthoritativePayout(int actualAmount, string tournamentName, bool paid, string payoutId, string payoutStatus = "pending")
     {
+        TrucoEventSystem.Ensure();
         var overlay = Ensure();
         overlay.Display(0, tournamentName, false);
         bool confirmed = paid && actualAmount >= 0 && !string.IsNullOrWhiteSpace(payoutId);

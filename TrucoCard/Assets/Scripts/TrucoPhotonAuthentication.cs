@@ -130,10 +130,11 @@ public static class TrucoPhotonAuthentication
             }
             return connected;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             if (generation != _generation || sessionGeneration != HttpApiClient.SessionGeneration || LocalId != user) return false;
-            TrucoDebugLog.Warn(TrucoDebugLog.Category.Photon, $"{step} failed mode={mode} assigned={roomName != null}.");
+            TrucoDebugLog.Warn(TrucoDebugLog.Category.Photon, $"{step} failed mode={mode} assigned={roomName != null} "
+                + $"match={matchId} room={roomName} error={exception.GetType().Name}: {exception.Message}");
             LastError = "El servidor no confirmó una sesión multijugador segura. Volvé a intentarlo más tarde.";
             return false;
         }
@@ -170,6 +171,12 @@ public static class TrucoPhotonAuthentication
             foreach (var room in allowedRooms) if (room.Type != JTokenType.String) throw new InvalidOperationException();
             var ticket = value.ToObject<Ticket>();
             mode = Mode(mode);
+            // QA diagnostics: name the exact field the server disagrees on (never logs the auth token).
+            if (ticket != null && (ticket.mode != mode || ticket.tournamentId != tournamentId || ticket.matchId != matchId
+                || ticket.userId != expectedUser || !string.IsNullOrEmpty(roomName) && ticket.allowedRooms?.Contains(roomName) != true))
+                TrucoDebugLog.Warn(TrucoDebugLog.Category.Photon, "Ticket mismatch: " +
+                    $"mode {ticket.mode}/{mode}, tournament {ticket.tournamentId}/{tournamentId}, match {ticket.matchId}/{matchId}, " +
+                    $"userOk={ticket.userId == expectedUser}, room {roomName}, allowed=[{string.Join(",", ticket.allowedRooms ?? new List<string>())}]");
             if (mode != "one_vs_one" && mode != "tournament" && mode != "spectator"
                 || string.IsNullOrWhiteSpace(expectedUser) || ticket?.provider != "photon" || ticket.userId != expectedUser || ticket.mode != mode
                 || ticket.tournamentId != tournamentId || ticket.matchId != matchId || ticket.allowedRooms == null

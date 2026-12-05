@@ -714,11 +714,31 @@ public static class ApiController
         return null;
     }
 
-    public static List<Player1v1Match> TryParsePlayerMatchListJson(string response) => ReadMatchmakingList<Player1v1Match>(response, "matches");
+    public static List<Player1v1Match> TryParsePlayerMatchListJson(string response)
+    {
+        var list = ReadMatchmakingArray(response, "matches");
+        if (list == null || !list.All(item => item is JObject)) return null;
+        try { return JsonHelper.FromJson<Player1v1Match>(list.ToString(Formatting.None))?.ToList(); }
+        catch (Exception exception) when (exception is JsonException || exception is ArgumentException) { return null; }
+    }
 
-    public static List<Tournament> TryParseTournamentListJson(string response) => ReadMatchmakingList<Tournament>(response, "tournaments");
+    public static List<Tournament> TryParseTournamentListJson(string response)
+    {
+        var list = ReadMatchmakingArray(response, "tournaments");
+        if (list == null) return null;
 
-    static List<T> ReadMatchmakingList<T>(string response, string listKey)
+        var tournaments = new List<Tournament>(list.Count);
+        foreach (var row in list.OfType<JObject>())
+        {
+            if (string.IsNullOrWhiteSpace(ReadListString(row["_id"]))) continue;
+            try { tournaments.Add(ReadTournamentListRow(row)); }
+            // A malformed card must not hide all valid tournaments in the response.
+            catch (Exception exception) when (exception is JsonException || exception is ArgumentException || exception is OverflowException) { }
+        }
+        return list.Count == 0 || tournaments.Count > 0 ? tournaments : null;
+    }
+
+    static JArray ReadMatchmakingArray(string response, string listKey)
     {
         if (string.IsNullOrWhiteSpace(response)) return null;
         try
@@ -730,10 +750,7 @@ public static class ApiController
                 if (TrucoServerAcknowledgement.Rejected(envelope) || TrucoServerAcknowledgement.Rejected(data)) return null;
                 raw = envelope[listKey] ?? data?[listKey] ?? envelope["data"];
             }
-            if (!(raw is JArray list) || !list.All(item => item is JObject)) return null;
-            if (typeof(T) == typeof(Tournament))
-                return list.Cast<JObject>().Select(row => (T)(object)ReadTournamentListRow(row)).ToList();
-            return JsonHelper.FromJson<T>(list.ToString(Formatting.None))?.ToList();
+            return raw as JArray;
         }
         catch (Exception exception) when (exception is JsonException || exception is ArgumentException) { return null; }
     }
@@ -744,18 +761,33 @@ public static class ApiController
         // The list may carry bare IDs or full account objects. Keep only the public fields in either case.
         dto.Remove("participants");
         dto.Remove("players");
+        dto.Remove("champion");
+        dto.Remove("matches");
         bool hasRules = row["withFlor"]?.Type == JTokenType.Boolean
             && row["targetScore"]?.Type == JTokenType.Integer
-            && (row["targetScore"].Value<int>() == 15 || row["targetScore"].Value<int>() == 30);
+            && (JToken.DeepEquals(row["targetScore"], new JValue(15))
+                || JToken.DeepEquals(row["targetScore"], new JValue(30)));
         if (!hasRules)
         {
             dto.Remove("withFlor");
             dto.Remove("targetScore");
         }
+        dto.Remove("registeredPlayerCount");
         var tournament = dto.ToObject<Tournament>();
         tournament.rulesConfirmed = hasRules;
         if ((row["participants"] as JArray ?? row["players"] as JArray) is JArray players)
-            tournament.participants = ReadTournamentListPlayers(players);
+            // Withdrawn players must not occupy a lobby slot (they were refunded and left).
+            tournament.participants = ReadTournamentListPlayers(new JArray(players.Where(player =>
+                !(player is JObject entry && string.Equals(ReadListString(entry["status"]), "withdrawn", StringComparison.OrdinalIgnoreCase)))));
+        var count = row["registeredPlayerCount"];
+        tournament.registeredPlayerCount = count?.Type == JTokenType.Integer ? Math.Max(0, count.Value<int>()) : -1;
+        var champion = row["champion"];
+        if (champion is JArray champions)
+            tournament.champion = ReadTournamentListPlayers(champions);
+        else if (ReadTournamentListPlayer(champion) is User winner)
+            tournament.champion = new List<User> { winner };
+        if (row["matches"] is JArray matches)
+            tournament.matches = matches.Select(ReadTournamentListMatch).Where(value => value != null).ToList();
         return tournament;
     }
 
@@ -765,15 +797,43 @@ public static class ApiController
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
-            var player = row as JObject;
-            var identity = player?["playerId"] ?? player?["_id"] ?? player?["id"] ?? row;
-            if (identity.Type != JTokenType.String) continue;
-            string id = identity.Value<string>();
-            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) continue;
-            players.Add(new User { _id = id, username = (string)(player?["username"] ?? player?["name"]) });
+            var player = ReadTournamentListPlayer(row);
+            if (player != null && seen.Add(player._id)) players.Add(player);
         }
         return players;
     }
+
+    static User ReadTournamentListPlayer(JToken row)
+    {
+        var player = row as JObject;
+        string id = ReadListString(player?["playerId"]) ?? ReadListString(player?["_id"])
+            ?? ReadListString(player?["id"]) ?? ReadListString(row);
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return new User { _id = id, username = ReadListString(player?["username"]) ?? ReadListString(player?["name"]) };
+    }
+
+    static match ReadTournamentListMatch(JToken row)
+    {
+        var dto = row as JObject;
+        string id = ReadListString(dto?["_id"]) ?? ReadListString(dto?["id"]) ?? ReadListString(row);
+        if (string.IsNullOrWhiteSpace(id)) return null;
+
+        var tournament = dto?["tournament"] as JObject;
+        string tournamentId = ReadListString(tournament?["_id"]) ?? ReadListString(tournament?["id"])
+            ?? ReadListString(dto?["tournament"]);
+        return new match
+        {
+            _id = id,
+            tournament = tournamentId == null ? null : new MatchTournamentRef { _id = tournamentId, name = ReadListString(tournament?["name"]) },
+            players = dto?["players"] is JArray players ? ReadTournamentListPlayers(players) : null,
+            status = ReadListString(dto?["status"]),
+            winner = ReadTournamentListPlayer(dto?["winner"]),
+            finishedAt = ReadListString(dto?["finishedAt"]),
+            createdAt = ReadListString(dto?["createdAt"]),
+        };
+    }
+
+    static string ReadListString(JToken value) => value?.Type == JTokenType.String ? value.Value<string>() : null;
 
     /// <summary>
     /// False when the last <see cref="FetchPlayer1v1MatchList"/> could not reach the backend. The list is

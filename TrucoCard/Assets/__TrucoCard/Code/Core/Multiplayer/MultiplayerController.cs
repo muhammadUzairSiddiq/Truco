@@ -29,7 +29,9 @@ namespace MH.Multiplayer
         public const string TournamentSeatReadyProperty = "trucoTournamentSeatReadyV2";
         public const string TournamentLaunchProperty = "trucoTournamentLaunchV2";
         public enum AssignedTableLaunchAction { Wait, Publish, Load }
-        static string _presentedAssignment, _shownPayout;
+        static string _presentedAssignment, _shownPayout, _lastSkippedAssignmentLog;
+        // Tables this client already played to the end; never re-enter them while the server catches up.
+        static readonly HashSet<string> _concludedMatches = new HashSet<string>(StringComparer.Ordinal);
         public static TournamentRequest CurrentTournamentRequest => _currentTournamentRequest;
         public static TrucoTournamentService.Snapshot CurrentSnapshot { get; private set; }
         public static bool IsTournamentActive => _currentTournamentRequest != null;
@@ -111,9 +113,10 @@ namespace MH.Multiplayer
                 if (generation != _generation) return;
                 ApplySnapshot(joined, force: true);
             }
-            catch (HttpApiClient.RequestException exception) when (exception.IsDefiniteRejection)
+            catch (HttpApiClient.RequestException exception) when (exception.IsDefiniteRejection || exception.StatusCode == 409)
             {
                 if (generation != _generation) return;
+                // 409 reaches here only after a fresh re-read and one retry: the server refused this entry.
                 // A rejected join must not leave a phantom active registration or send Leave.
                 if (IsTournamentActive)
                 {
@@ -121,9 +124,7 @@ namespace MH.Multiplayer
                     LeaveTournamentMatchmaking();
                 }
                 if (exception.StatusCode == 401) { ApiController.ShowExpiredSession(); return; }
-                onErrorAction?.Invoke(exception.Code == "WALLET_FROZEN"
-                    ? "Tu billetera está bloqueada. Contactá a soporte para inscribirte en un torneo pago."
-                    : "El servidor rechazó la inscripción. " + exception.Message);
+                onErrorAction?.Invoke(JoinRejectionMessage(exception));
             }
             catch (Exception exception)
             {
@@ -135,6 +136,19 @@ namespace MH.Multiplayer
             finally { if (generation == _generation) _joining = false; }
         }
         static string LocalId => ApiController.GetSessionUser?.Data?._id;
+
+        static string JoinRejectionMessage(HttpApiClient.RequestException exception)
+        {
+            switch ((exception.Code ?? "").ToUpperInvariant())
+            {
+                case "WALLET_FROZEN": return "Tu billetera está bloqueada. Contactá a soporte para inscribirte en un torneo pago.";
+                case "TOURNAMENT_FULL": return "Todos los lugares del torneo están ocupados.";
+                case "INSUFFICIENT_BALANCE": return "No tenés Trucoins suficientes para inscribirte.";
+                case "INVALID_STATE": return "El torneo ya no acepta inscripciones.";
+                case "INVALID_PASSWORD": return TrucoTextosClient.ContrasenaIncorrecta;
+            }
+            return "El servidor rechazó la inscripción. " + exception.Message;
+        }
         static TournamentRequest RequestFrom(TrucoTournamentService.Snapshot snapshot) => new TournamentRequest(
             snapshot.tournamentId, snapshot.maxPlayers, snapshot.entryFee, snapshot.name, snapshot.advertisedPrize, snapshot.withFlor, snapshot.targetScore);
 
@@ -210,11 +224,20 @@ namespace MH.Multiplayer
                 return;
             }
             BracketState = TrucoTournamentService.ToBracket(snapshot);
-            OnPlayerCountUpdated?.Invoke(snapshot.participants.Count(p => p.entryPaid && p.status != "withdrawn"));
+            OnPlayerCountUpdated?.Invoke(TrucoTournamentService.RegisteredCount(snapshot));
             OneVsOneMatchSession.SetWithFlor(snapshot.withFlor); OneVsOneMatchSession.SetTargetScore(snapshot.targetScore);
             PublishBracketToCurrentRoom();
             if (snapshot.localStatus == "not_registered")
-            { ShowPending(HasPendingSettlement(snapshot) ? "El servidor mantiene un reembolso pendiente de confirmación." : "El servidor todavía no confirmó tu inscripción. No se confirmó un cobro ni una mesa."); return; }
+            {
+                if (HasPendingSettlement(snapshot)) { ShowPending("El servidor mantiene un reembolso pendiente de confirmación."); return; }
+                // The server holds no seat for this account: leave the lobby instead of waiting forever.
+                TrucoTournamentSessionStore.Forget();
+                LeaveTournamentMatchmaking();
+                AppManager.Instance?.DisplayNotification(snapshot.status == "registration"
+                    ? "No quedaste inscripto en el torneo. No se cobró la entrada. Podés volver a intentar."
+                    : "No tenés un lugar en este torneo.");
+                return;
+            }
             if (snapshot.status == "cancelled")
             {
                 StopTableForServerState();
@@ -237,7 +260,7 @@ namespace MH.Multiplayer
                 else TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.Filling);
                 return;
             }
-            if (snapshot.status == "starting" || snapshot.status == "playing" && !TrucoTournamentService.HasCompleteOpeningRound(snapshot))
+            if (snapshot.status == "starting")
             {
                 TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.CreatingMatches);
                 return;
@@ -265,10 +288,29 @@ namespace MH.Multiplayer
             var assigned = TrucoTournamentService.AssignedTable(snapshot);
             if (assigned != null)
             {
+                if (_concludedMatches.Contains(assigned.matchId))
+                {
+                    // We lost this table; the server has not recorded it yet. Follow the bracket instead.
+                    TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.None);
+                    TournamentBracketOverlay.Show(true);
+                    return;
+                }
                 JoinSpecificTournamentMatch(assigned, null);
                 return;
             }
             StopTableForServerState();
+            if (snapshot.localStatus == "eliminated")
+            {
+                // A knocked-out player follows the bracket; the "CLASIFICASTE" waiting screen is for winners only.
+                TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.None);
+                TournamentBracketOverlay.Show(true);
+                return;
+            }
+            if (!TrucoTournamentService.HasCompleteOpeningRound(snapshot))
+            {
+                TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.CreatingMatches);
+                return;
+            }
             bool pendingMatch = snapshot.matches.Any(m => (m.status == "ready" || m.status == "playing")
                 && (m.firstPlayerId == LocalId || m.secondPlayerId == LocalId));
             if (pendingMatch)
@@ -279,6 +321,18 @@ namespace MH.Multiplayer
             TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.WaitingNextRound);
             TournamentBracketOverlay.Show(snapshot.localStatus == "eliminated");
         }
+        /// <summary>True while the player still holds a seat that leaving would forfeit (asks before leaving).</summary>
+        public static bool IsStillCompeting()
+        {
+            var s = CurrentSnapshot;
+            return s != null && (s.status == "registration" || s.status == "starting" || s.status == "playing")
+                && s.localStatus != "eliminated" && s.localStatus != "withdrawn"
+                && s.localStatus != "champion" && s.localStatus != "not_registered";
+        }
+        public static string LeaveWarning() => CurrentSnapshot?.status == "registration"
+            ? "Si salís, liberás tu lugar. El servidor confirma la salida y el reembolso de la entrada."
+            : "Seguís en el torneo. Si abandonás, quedás eliminado y tu rival avanza.";
+
         public static bool CanStartTournament(TrucoTournamentService.Snapshot snapshot) => TrucoTournamentService.CanStart(snapshot);
 
         static async Task StartTournamentNowAsync()
@@ -362,6 +416,16 @@ namespace MH.Multiplayer
         {
             if (_leaving) return false;
             if (CurrentSnapshot == null) { LeaveTournamentMatchmaking(onCompleteAction); return true; }
+            // Nothing to withdraw from: the tournament is over for this account. Just close the view.
+            if (CurrentSnapshot.status == "completed" || CurrentSnapshot.status == "cancelled"
+                || CurrentSnapshot.localStatus == "eliminated" || CurrentSnapshot.localStatus == "champion"
+                || CurrentSnapshot.localStatus == "withdrawn" || CurrentSnapshot.localStatus == "not_registered")
+            {
+                LastLeaveConfirmed = true;
+                if (!HasPendingSettlement(CurrentSnapshot)) TrucoTournamentSessionStore.Forget();
+                LeaveTournamentMatchmaking(onCompleteAction);
+                return true;
+            }
             int generation = _generation; _leaving = true; LastLeaveConfirmed = false;
             TrucoTournamentSessionStore.SuppressAutomaticResume = true;
             try
@@ -408,9 +472,39 @@ namespace MH.Multiplayer
         }
         public static void SpectateAfterLoss()
         {
+            // Backup report: if the winner's app dies before it reports, the bracket would stall.
+            // The loser confirms the opponent's win; a duplicate report resolves as "already applied".
+            var table = ActiveMatch; var snapshot = CurrentSnapshot;
+            if (!string.IsNullOrEmpty(table?.matchId)) _concludedMatches.Add(table.matchId);
+            string opponent = table?.playerIds?.FirstOrDefault(id => !string.IsNullOrEmpty(id) && id != LocalId);
+            if (snapshot != null && table != null && !string.IsNullOrEmpty(opponent)
+                && snapshot.matches.Any(m => m.matchId == table.matchId && m.status != "finished"))
+                _ = ReportOpponentWinAsync(snapshot, table.matchId, opponent,
+                    GameManager.Instance?.myPlayerScoreHandler?.GetCurrentScore(),
+                    GameManager.Instance?.otherPlayerScoreHandler?.GetCurrentScore(), DataHandler.Instance?.roundNumber);
             StopTableForServerState();
             TournamentBracketOverlay.Show(true);
             _ = RefreshAuthoritativeStateAsync();
+        }
+        static async Task ReportOpponentWinAsync(TrucoTournamentService.Snapshot snapshot, string matchId, string winnerId,
+            int? localScore, int? opponentScore, int? handRound)
+        {
+            int generation = _generation;
+            try
+            {
+                // Give the winner's own report a head start so the server sees one report in the normal case.
+                await Task.Delay(6000);
+                if (generation != _generation || CurrentSnapshot == null) return;
+                if (CurrentSnapshot.matches.Any(m => m.matchId == matchId && m.status == "finished")) return;
+                var result = await TrucoTournamentService.FinalizeMatch(CurrentSnapshot, matchId, winnerId, "loser_confirmed",
+                    localScore, opponentScore, handRound);
+                if (generation == _generation) ApplySnapshot(result, force: true);
+            }
+            catch (Exception exception)
+            {
+                // The server may only accept the winner's report; the poller still follows the real bracket.
+                TrucoDebugLog.Warn(TrucoDebugLog.Category.Api, "Loser result confirmation not accepted: " + exception.Message);
+            }
         }
         /// <summary>Local cleanup only. User cancellation must use LeaveTournamentByPlayerAsync.</summary>
         public static void LeaveTournamentMatchmaking(Action onCompleteAction = null)
@@ -420,6 +514,7 @@ namespace MH.Multiplayer
             ResetAssignedTransport();
             _currentTournamentRequest = null; CurrentSnapshot = null; ActiveMatch = NextMatch = null; BracketState = null;
             _pendingMatchRoomName = _presentedAssignment = _shownPayout = null;
+            _concludedMatches.Clear();
             _multiplayerCallbacks?.DisableTournamentMode();
             TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.None); TournamentBracketOverlay.Hide(); TournamentChampionOverlay.Hide();
             TournamentManager.Instance?.HideTournamentWaitingRoomOverlay(); TournamentManager.Instance?.HideTournamentMatchmakingUI();
@@ -447,10 +542,21 @@ namespace MH.Multiplayer
         public static void JoinSpecificTournamentMatch(TournamentMatch table, TournamentMatch upcomingMatch)
         {
             var serverTable = TrucoTournamentService.AssignedTable(CurrentSnapshot);
+            // The server's own row is the authority for the pairing; only require that it seats this account.
             if (_currentTournamentRequest == null || serverTable == null || table == null || table.matchId != serverTable.matchId
                 || table.roomName != serverTable.roomName || table.round != serverTable.round || table.matchIndex != serverTable.matchIndex
-                || !TournamentStartupValidation.IsValidTableAssignment(table, _currentTournamentRequest.TournamentId,
-                    _currentTournamentRequest.MaxPlayerCount, LocalId, BracketState)) return;
+                || string.IsNullOrWhiteSpace(table.roomName) || table.playerIds == null || !table.playerIds.Contains(LocalId))
+            {
+                string key = table?.matchId + "|" + (_currentTournamentRequest == null) + "|" + (serverTable == null);
+                if (_lastSkippedAssignmentLog != key)
+                {
+                    _lastSkippedAssignmentLog = key;
+                    TrucoDebugLog.Warn(TrucoDebugLog.Category.Photon, $"Assigned table skipped: request={_currentTournamentRequest != null} " +
+                        $"server={serverTable?.matchId}/{serverTable?.roomName} table={table?.matchId}/{table?.roomName} " +
+                        $"seatsLocal={table?.playerIds?.Contains(LocalId)}");
+                }
+                return;
+            }
             if (_presentedAssignment == table.matchId && ActiveMatch?.matchId == table.matchId)
             {
                 ValidateRoom();
@@ -465,6 +571,7 @@ namespace MH.Multiplayer
                 TurnManager.Instance?.StopAllTurnTimers();
                 SceneManager.LoadScene("TempScene");
             }
+            TournamentManager.Instance?.HideTournamentSelectionUI();
             ActiveMatch = serverTable; NextMatch = null; _presentedAssignment = table.matchId;
             _isInTournamentMatch = true; _loadingTable = false; _pendingMatchRoomName = table.roomName;
             ResetAssignedTransport();
@@ -577,6 +684,7 @@ namespace MH.Multiplayer
 
         public static void TickAssignedTransport()
         {
+            if (_isInTournamentMatch) LogRoomDiagnostic("tick");
             if (!HasCurrentAssignment() || _loadingTable || _connectingAssignedRoom) return;
             double now = Time.realtimeSinceStartupAsDouble;
             if (_joiningAssignedRoom && !PhotonNetwork.InRoom && now >= _joinDeadline)
@@ -623,8 +731,32 @@ namespace MH.Multiplayer
             return isMaster ? AssignedTableLaunchAction.Publish : AssignedTableLaunchAction.Wait;
         }
 
+        const double MasterTakeoverSeconds = 6;
+        static readonly bool QaStuckMaster = Debug.isDebugBuild
+            && Array.IndexOf(Environment.GetCommandLineArgs(), "-trucoQaStuckMaster") >= 0;
+        static string _pairReadyMatch;
+        static int _pairReadyMaster;
+        static double _pairReadySince, _nextMasterTakeover;
+        static double _nextRoomDiagnostic;
+        static void LogRoomDiagnostic(string where)
+        {
+            double t = Time.realtimeSinceStartupAsDouble;
+            if (t < _nextRoomDiagnostic) return;
+            _nextRoomDiagnostic = t + 3;
+            var room = PhotonNetwork.CurrentRoom;
+            string players = room == null ? "-" : string.Join(" | ", room.Players.Values.Select(p =>
+                $"#{p.ActorNumber} uid={p.UserId} local={p.IsLocal} inactive={p.IsInactive} spec={PhotonPlayerHelper.IsSpectatorPlayer(p)} " +
+                $"ready={(p.CustomProperties.TryGetValue(TournamentSeatReadyProperty, out object r) ? r : "none")}"));
+            object launch = null; room?.CustomProperties.TryGetValue(TournamentLaunchProperty, out launch);
+            TrucoDebugLog.Log(TrucoDebugLog.Category.Photon, $"[RoomDiag {where}] loading={_loadingTable} current={HasCurrentAssignment()} " +
+                $"inRoom={PhotonNetwork.InRoom} room={room?.Name} authorized={IsAuthorizedAssignedRoom()} localUid={PhotonNetwork.LocalPlayer?.UserId} " +
+                $"localId={LocalId} master={PhotonNetwork.IsMasterClient} expected=[{string.Join(",", ActiveMatch?.playerIds ?? new List<string>())}] " +
+                $"match={ActiveMatch?.matchId} launch={launch ?? "none"} players: {players}");
+        }
+
         public static void ValidateRoom()
         {
+            LogRoomDiagnostic("validate");
             if (_loadingTable || !IsAuthorizedAssignedRoom()) return;
             var room = PhotonNetwork.CurrentRoom;
             if (PhotonNetwork.LocalPlayer.UserId != LocalId) return;
@@ -644,7 +776,27 @@ namespace MH.Multiplayer
             }
             room.CustomProperties.TryGetValue(TournamentLaunchProperty, out object launch);
             bool pairReady = HasReadyAssignedPair(room.Players.Values, ActiveMatch, LocalId);
-            switch (GetAssignedTableLaunchAction(PhotonNetwork.IsMasterClient, pairReady, launch as string, ActiveMatch.matchId))
+            if (pairReady && launch as string != ActiveMatch.matchId)
+            {
+                // A new master gets its own full grace period, so two live peers never trade the role back and forth.
+                if (_pairReadyMatch != ActiveMatch.matchId || _pairReadyMaster != room.MasterClientId)
+                { _pairReadyMatch = ActiveMatch.matchId; _pairReadyMaster = room.MasterClientId; _pairReadySince = now; }
+                // Only the master publishes the launch. If the master's app is paused (phone locked, app in
+                // background) it stays in the room but never launches: the waiting peer takes over as master.
+                if (!PhotonNetwork.IsMasterClient && now - _pairReadySince > MasterTakeoverSeconds && now >= _nextMasterTakeover)
+                {
+                    _nextMasterTakeover = now + MasterTakeoverSeconds;
+                    TrucoDebugLog.Warn(TrucoDebugLog.Category.Photon, $"Table {ActiveMatch.matchId}: pair ready but master " +
+                        $"#{room.MasterClientId} has not launched; taking over as master.");
+                    PhotonNetwork.SetMasterClient(PhotonNetwork.LocalPlayer);
+                }
+            }
+            else _pairReadyMatch = null;
+            var action = GetAssignedTableLaunchAction(PhotonNetwork.IsMasterClient, pairReady, launch as string, ActiveMatch.matchId);
+            // QA only (development builds): "-trucoQaStuckMaster" makes this client a master that never launches,
+            // the same as a phone that was locked right after entering its table.
+            if (action == AssignedTableLaunchAction.Publish && QaStuckMaster && PhotonNetwork.LocalPlayer.ActorNumber == 1) return;
+            switch (action)
             {
                 case AssignedTableLaunchAction.Publish when now >= _nextReadyPublication:
                     _nextReadyPublication = now + 1;
@@ -653,6 +805,7 @@ namespace MH.Multiplayer
                 case AssignedTableLaunchAction.Load:
                     _loadingTable = true;
                     TournamentBracketOverlay.Hide();
+                    TournamentManager.Instance?.HideTournamentSelectionUI();
                     TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.LoadingTable, "Preparando las cartas para ambos jugadores…");
                     if (SceneManager.GetActiveScene().name != GameplayScene) PhotonNetwork.LoadLevel(GameplayScene);
                     break;
@@ -665,6 +818,8 @@ namespace MH.Multiplayer
             _loadingTable = true; TournamentBracketOverlay.Hide();
             PhotonNetwork.AutomaticallySyncScene = true;
             TournamentManager.Instance?.HideTournamentWaitingRoomOverlay(); TournamentManager.Instance?.HideTournamentMatchmakingUI();
+            // The tournament list lives on the persistent TournamentManager; left open it covers the live table.
+            TournamentManager.Instance?.HideTournamentSelectionUI();
         }
         public static Task OnJoinedRoom()
         {

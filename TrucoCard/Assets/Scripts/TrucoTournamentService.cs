@@ -9,7 +9,13 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
-/// <summary>Versioned authoritative tournament contract. Photon carries transport hints, never settlement authority.</summary>
+/// <summary>
+/// Versioned tournament contract (schemaVersion 1). The backend is the only authority for registration,
+/// pairings, results and money. The client reads its snapshots tolerantly: a snapshot that can be
+/// displayed is never rejected because of a cross-field detail the client does not own (seat numbers,
+/// refund history, wallet revision). Rejecting those left real players stuck on
+/// "No se pudieron confirmar las reglas" and "Confirmando estado".
+/// </summary>
 public static class TrucoTournamentService
 {
     [Serializable] public sealed class Participant
@@ -46,6 +52,7 @@ public static class TrucoTournamentService
         public long revision;
         public int maxPlayers, targetScore, entryFee, advertisedPrize;
         public bool withFlor;
+        public int? registeredPlayerCount;
         public List<Participant> participants;
         public List<Match> matches;
         public Assignment localAssignment;
@@ -59,11 +66,25 @@ public static class TrucoTournamentService
         public string idempotencyKey, matchId, winnerId, reason;
         public long expectedRevision;
         public int? localScore, opponentScore, handRound;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string password;
     }
 
     static readonly HashSet<string> States = new HashSet<string> { "registration", "starting", "playing", "completed", "cancelled", "reconciliation_required" };
     static readonly HashSet<string> LocalStates = new HashSet<string> { "not_registered", "registered", "waiting", "playing", "eliminated", "withdrawn", "champion" };
+    static readonly HashSet<string> MatchStates = new HashSet<string> { "waiting", "ready", "playing", "finished", "cancelled" };
+    /// <summary>Server error codes that mean "this write can never succeed as sent"; retrying is pointless.</summary>
+    static readonly HashSet<string> FinalConflictCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "TOURNAMENT_FULL", "INSUFFICIENT_BALANCE", "WALLET_FROZEN", "ALREADY_STARTED", "TOURNAMENT_STARTED", "INVALID_PASSWORD" };
     static string LocalId => ApiController.GetSessionUser?.Data?._id;
+
+    // Private tournament passwords validated by the card, consumed by the next join of that tournament.
+    static readonly Dictionary<string, string> JoinPasswords = new Dictionary<string, string>(StringComparer.Ordinal);
+    public static void SetJoinPassword(string tournamentId, string password)
+    {
+        if (string.IsNullOrWhiteSpace(tournamentId)) return;
+        if (string.IsNullOrEmpty(password)) JoinPasswords.Remove(tournamentId);
+        else JoinPasswords[tournamentId] = password;
+    }
 
     static string Route(string key, string tournamentId)
     {
@@ -75,69 +96,93 @@ public static class TrucoTournamentService
     public static async Task<Snapshot> Get(string tournamentId, Snapshot previous = null) =>
         ReadServiceReceipt("snapshot", await HttpApiClient.GetAsync(Route("TournamentSnapshot", tournamentId)), tournamentId, previous);
 
+    // ───────────────────────── Roster helpers ─────────────────────────
+
+    public static bool IsActive(Participant p) => p != null && !string.IsNullOrWhiteSpace(p.playerId) && p.status != "withdrawn";
+
+    /// <summary>One row per player that still holds a seat (withdrawn rows and duplicates removed).</summary>
+    public static List<Participant> ActiveParticipants(Snapshot snapshot) => snapshot?.participants == null ? new List<Participant>()
+        : snapshot.participants.Where(IsActive).GroupBy(p => p.playerId, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+
+    /// <summary>Seats taken in the lobby: paid, not withdrawn. Matches the backend registeredPlayerCount.</summary>
+    public static int RegisteredCount(Snapshot snapshot)
+    {
+        if (snapshot == null) return 0;
+        int counted = ActiveParticipants(snapshot).Count(p => p.entryPaid);
+        // Prefer the server's own count during registration; it already excludes withdrawn players.
+        if (snapshot.status == "registration" && snapshot.registeredPlayerCount is int server && server >= 0) return Math.Min(server, snapshot.maxPlayers);
+        return Math.Min(counted, Math.Max(snapshot.maxPlayers, 0));
+    }
+
+    public static bool IsFull(Snapshot snapshot) => snapshot != null && RegisteredCount(snapshot) >= snapshot.maxPlayers;
+
+    static Participant Entry(Snapshot snapshot, string playerId) => string.IsNullOrWhiteSpace(playerId) ? null
+        : snapshot?.participants?.LastOrDefault(p => IsActive(p) && p.playerId == playerId);
+
+    // Eliminated rows can arrive without a name; remember every name the server has shown for a player.
+    static readonly Dictionary<string, string> KnownNames = new Dictionary<string, string>(StringComparer.Ordinal);
+    static string NameOf(Snapshot snapshot, string playerId)
+    {
+        if (string.IsNullOrEmpty(playerId)) return "Jugador";
+        string name = snapshot?.participants?.LastOrDefault(p => p != null && p.playerId == playerId && !string.IsNullOrWhiteSpace(p.name))?.name;
+        if (!string.IsNullOrWhiteSpace(name)) { KnownNames[playerId] = name; return name; }
+        return KnownNames.TryGetValue(playerId, out name) ? name : "Jugador";
+    }
+
     /// <summary>Display-only compatibility DTO; advertisedPrize never represents a paid receipt.</summary>
     public static Tournament ToLegacyTournament(Snapshot snapshot)
     {
-        var users = snapshot.participants.ToDictionary(p => p.playerId, p => new User { _id = p.playerId, username = p.name, status = p.status });
-        var final = snapshot.matches.FirstOrDefault(m => m.round == (snapshot.maxPlayers == 8 ? 2 : 1) && m.index == 0);
+        User UserFor(string id) => string.IsNullOrEmpty(id) ? null : new User { _id = id, username = NameOf(snapshot, id),
+            status = snapshot.participants.LastOrDefault(p => p?.playerId == id)?.status };
+        var final = FinalMatch(snapshot);
         return new Tournament { _id = snapshot.tournamentId, name = snapshot.name, status = snapshot.status,
             entryFee = snapshot.entryFee, maxPlayers = snapshot.maxPlayers, withFlor = snapshot.withFlor, targetScore = snapshot.targetScore, rulesConfirmed = true,
-            prizePool = snapshot.advertisedPrize, participants = snapshot.participants.Where(p => p.entryPaid && p.status != "withdrawn").Select(p => users[p.playerId]).ToList(),
-            champion = snapshot.status == "completed" && final?.status == "finished" ? new List<User> { users[final.winnerId] } : new List<User>(),
+            prizePool = snapshot.advertisedPrize, registeredPlayerCount = RegisteredCount(snapshot),
+            participants = ActiveParticipants(snapshot).Where(p => p.entryPaid).Select(p => UserFor(p.playerId)).ToList(),
+            champion = snapshot.status == "completed" && final?.status == "finished" && !string.IsNullOrEmpty(final.winnerId)
+                ? new List<User> { UserFor(final.winnerId) } : new List<User>(),
             matches = snapshot.matches.Where(m => !string.IsNullOrEmpty(m.matchId)).Select(m => new match {
                 _id = m.matchId, status = m.status,
-                players = new[] { m.firstPlayerId, m.secondPlayerId }.Where(id => !string.IsNullOrEmpty(id)).Select(id => users[id]).ToList(),
-                winner = m.status == "finished" ? users[m.winnerId] : null }).ToList() };
+                players = new[] { m.firstPlayerId, m.secondPlayerId }.Where(id => !string.IsNullOrEmpty(id)).Select(UserFor).ToList(),
+                winner = m.status == "finished" ? UserFor(m.winnerId) : null }).ToList() };
     }
+
+    public static int FinalRound(int maxPlayers) => maxPlayers == 8 ? 2 : 1;
+    public static Match FinalMatch(Snapshot snapshot) =>
+        snapshot?.matches?.FirstOrDefault(m => m != null && m.round == FinalRound(snapshot.maxPlayers) && m.index == 0);
+
+    // ───────────────────────── Writes ─────────────────────────
 
     public static Task<Snapshot> Join(Snapshot snapshot) => Mutate("TournamentJoin", "join", snapshot);
     public static Task<Snapshot> Start(Snapshot snapshot)
     {
-        if (!CanStart(snapshot) || !HasConfirmedEntry(snapshot, LocalId))
-            throw new InvalidOperationException("Todavía faltan inscripciones confirmadas para iniciar el torneo.");
+        if (!CanStart(snapshot)) throw new InvalidOperationException("Todavía faltan inscripciones confirmadas para iniciar el torneo.");
         return Mutate("TournamentStart", "start", snapshot);
     }
 
     public static bool HasConfirmedEntry(Snapshot snapshot, string playerId) => !string.IsNullOrWhiteSpace(playerId)
         && snapshot?.localStatus != "not_registered" && snapshot?.localStatus != "withdrawn"
-        && snapshot?.participants?.Any(p => p != null && p.playerId == playerId && p.entryPaid && p.status != "withdrawn") == true;
+        && Entry(snapshot, playerId)?.entryPaid == true;
 
+    /// <summary>The lobby is full of paid, still-registered players and this caller holds one of the seats.</summary>
     public static bool CanStart(Snapshot snapshot) => snapshot?.status == "registration"
+        && (snapshot.maxPlayers == 4 || snapshot.maxPlayers == 8)
         && (snapshot.localStatus == "registered" || snapshot.localStatus == "waiting")
-        && HasFullPaidRoster(snapshot, requireRegistered: true);
+        && HasConfirmedEntry(snapshot, LocalIdOrNull(snapshot))
+        && ActiveParticipants(snapshot).Count(p => p.entryPaid && (p.status == "registered" || string.IsNullOrEmpty(p.status))) == snapshot.maxPlayers;
 
-    static bool HasFullPaidRoster(Snapshot snapshot, bool requireRegistered)
-    {
-        if (snapshot == null || (snapshot.maxPlayers != 4 && snapshot.maxPlayers != 8)
-            || snapshot.participants?.Count != snapshot.maxPlayers) return false;
-        var players = new HashSet<string>(StringComparer.Ordinal);
-        var entries = new HashSet<string>(StringComparer.Ordinal);
-        var seats = new HashSet<int>();
-        foreach (var entry in snapshot.participants)
-        {
-            if (entry == null || !entry.entryPaid || requireRegistered && entry.status != "registered"
-                || string.IsNullOrWhiteSpace(entry.playerId) || !players.Add(entry.playerId)
-                || string.IsNullOrWhiteSpace(entry.registrationId) || !entries.Add(entry.registrationId)
-                || entry.position < 0 || entry.position >= snapshot.maxPlayers || !seats.Add(entry.position)) return false;
-        }
-        return true;
-    }
+    // Tests and editor tools call CanStart without a signed-in session; fall back to the snapshot's own view.
+    static string LocalIdOrNull(Snapshot snapshot) => !string.IsNullOrEmpty(LocalId) ? LocalId
+        : snapshot?.localAssignment?.playerIds?.FirstOrDefault() ?? ActiveParticipants(snapshot).FirstOrDefault()?.playerId;
 
+    /// <summary>Every opening table of the bracket has been published with its two players.</summary>
     public static bool HasCompleteOpeningRound(Snapshot snapshot)
     {
-        if (!HasFullPaidRoster(snapshot, requireRegistered: false) || snapshot.matches == null) return false;
-        var playersBySeat = snapshot.participants.ToDictionary(p => p.position, p => p.playerId);
-        var tables = new HashSet<string>(StringComparer.Ordinal);
-        var indices = new HashSet<int>();
-        foreach (var match in snapshot.matches.Where(m => m != null && m.round == 0))
-        {
-            if (match.index < 0 || match.index >= snapshot.maxPlayers / 2 || !indices.Add(match.index)
-                || match.status != "ready" && match.status != "playing" && match.status != "finished" && match.status != "cancelled"
-                || string.IsNullOrWhiteSpace(match.matchId) || !tables.Add(match.matchId)
-                || match.roomName != TournamentBracketState.MatchRoomName(snapshot.tournamentId, 0, match.index)
-                || match.firstPlayerId != playersBySeat[2 * match.index] || match.secondPlayerId != playersBySeat[2 * match.index + 1]) return false;
-        }
-        return indices.Count == snapshot.maxPlayers / 2;
+        if (snapshot?.matches == null || (snapshot.maxPlayers != 4 && snapshot.maxPlayers != 8)) return false;
+        var opening = snapshot.matches.Where(m => m != null && m.round == 0
+            && !string.IsNullOrWhiteSpace(m.matchId) && !string.IsNullOrWhiteSpace(m.firstPlayerId) && !string.IsNullOrWhiteSpace(m.secondPlayerId)
+            && m.status != "waiting").Select(m => m.index).Distinct().Count();
+        return opening == snapshot.maxPlayers / 2;
     }
     public static Task<Snapshot> Leave(Snapshot snapshot, string reason = "player_leave") =>
         Mutate("TournamentLeave", "leave", snapshot, reason: reason);
@@ -148,58 +193,91 @@ public static class TrucoTournamentService
         Mutate("TournamentFinalizeMatch", "finalize-match", snapshot, matchId, winnerId, reason, localScore, opponentScore, handRound);
     public static Task<Snapshot> Finalize(Snapshot snapshot) => Mutate("TournamentFinalize", "finalize", snapshot);
 
+    /// <summary>True when a fresh server read shows the write's effect already happened.</summary>
+    static bool AlreadyApplied(string operation, Snapshot current, string matchId, string localId)
+    {
+        switch (operation)
+        {
+            case "join": return HasConfirmedEntry(current, localId);
+            case "leave": return current.localStatus == "not_registered" || current.localStatus == "withdrawn" || current.status == "cancelled";
+            case "start": return current.status != "registration";
+            case "finalize-match": return current.matches.Any(m => m.matchId == matchId && m.status == "finished");
+            case "finalize": return current.status == "completed";
+            default: return false;
+        }
+    }
+
     static async Task<Snapshot> Mutate(string route, string operation, Snapshot snapshot, string matchId = null,
         string winnerId = null, string reason = null, int? localScore = null, int? opponentScore = null, int? handRound = null,
-        bool allowNewRegistration = true)
+        bool isRetry = false)
     {
-        if (snapshot == null || string.IsNullOrEmpty(LocalId)) throw new InvalidOperationException("No se pudo verificar la sesión del torneo.");
-        var key = OperationKey(snapshot.tournamentId, operation, matchId);
+        string localId = LocalId;
+        if (snapshot == null || string.IsNullOrEmpty(localId)) throw new InvalidOperationException("No se pudo verificar la sesión del torneo.");
+        string tournamentId = snapshot.tournamentId;
+        // A join is always a new user decision made on a fresh read. Re-sending an older join body
+        // carried a stale expectedRevision that the server rejected with 409 forever.
+        if (operation == "join" && !isRetry) ForgetOperation(tournamentId, operation, matchId);
+
+        var key = OperationKey(tournamentId, operation, matchId);
         var body = new Mutation { idempotencyKey = key, expectedRevision = snapshot.revision, matchId = matchId,
-            winnerId = winnerId, reason = reason, localScore = localScore, opponentScore = opponentScore, handRound = handRound };
-        string storage = KeyName(snapshot.tournamentId, operation, matchId) + "_body";
+            winnerId = winnerId, reason = reason, localScore = localScore, opponentScore = opponentScore, handRound = handRound,
+            password = operation == "join" && JoinPasswords.TryGetValue(tournamentId, out var pass) ? pass : null };
+        string storage = KeyName(tournamentId, operation, matchId) + "_body";
         string jsonBody = PlayerPrefs.GetString(storage, "");
-        if (jsonBody.Length == 0) { jsonBody = JsonConvert.SerializeObject(body); PlayerPrefs.SetString(storage, jsonBody); PlayerPrefs.Save(); }
-        var original = JsonConvert.DeserializeObject<Mutation>(jsonBody);
-        if (original == null || original.idempotencyKey != key || original.matchId != matchId || original.winnerId != winnerId || original.reason != reason)
-            throw new InvalidOperationException("Existe una solicitud pendiente con otros datos. Consultá el estado antes de enviar otra.");
-        string response;
-        try { response = await HttpApiClient.PostAsync(Route(route, snapshot.tournamentId), jsonBody); }
-        catch (HttpApiClient.RequestException exception) when (operation == "join" && exception.IsDefiniteRejection)
+        Mutation original = null;
+        if (jsonBody.Length > 0)
         {
-            // A later permitted registration needs a fresh body/revision. Uncertain writes retain theirs.
-            ForgetOperation(snapshot.tournamentId, operation, matchId);
+            try { original = JsonConvert.DeserializeObject<Mutation>(jsonBody); } catch (JsonException) { original = null; }
+            // A stored retry body for different data is obsolete; replace it instead of blocking the player.
+            if (original == null || original.idempotencyKey != key || original.matchId != matchId || original.winnerId != winnerId || original.reason != reason)
+            {
+                ForgetOperation(tournamentId, operation, matchId);
+                key = OperationKey(tournamentId, operation, matchId);
+                body.idempotencyKey = key;
+                jsonBody = "";
+            }
+        }
+        if (jsonBody.Length == 0) { jsonBody = JsonConvert.SerializeObject(body); PlayerPrefs.SetString(storage, jsonBody); PlayerPrefs.Save(); }
+
+        string response;
+        try { response = await HttpApiClient.PostAsync(Route(route, tournamentId), jsonBody); }
+        catch (HttpApiClient.RequestException exception) when (exception.IsDefiniteRejection)
+        {
+            // The server refused the write; the next attempt must use a fresh key and revision.
+            ForgetOperation(tournamentId, operation, matchId);
             throw;
         }
-        catch (HttpApiClient.RequestException exception) when (operation == "start" && exception.StatusCode == 409)
+        catch (HttpApiClient.RequestException exception) when (exception.StatusCode == 409)
         {
-            // A sibling start or a join/leave can advance the revision while this request is in flight.
-            // Read the actual bracket; only renew a rejected start key while registration is still open.
-            var current = await Get(snapshot.tournamentId, snapshot);
-            if (current.status == "registration" && current.revision > original.expectedRevision)
-                ForgetOperation(snapshot.tournamentId, operation, matchId);
-            return current;
+            // 409 = the write was NOT applied (stale expectedRevision, full lobby, wrong state...).
+            // Read the real state: if the effect is already there, we are done; otherwise retry once fresh.
+            ForgetOperation(tournamentId, operation, matchId);
+            var current = await Get(tournamentId);
+            TrucoDebugLog.Warn(TrucoDebugLog.Category.Api,
+                $"Tournament {operation} conflict code={exception.Code ?? "none"} sentRevision={snapshot.revision} serverRevision={current.revision} status={current.status}.");
+            if (AlreadyApplied(operation, current, matchId, localId)) return current;
+            if (operation == "start") return current; // the poller retries start while the lobby is full
+            if (isRetry || FinalConflictCodes.Contains(exception.Code ?? "")) throw;
+            if (operation == "join" && (current.status != "registration" || IsFull(current))) throw;
+            if (operation == "leave" && current.status != "registration") throw;
+            return await Mutate(route, operation, current, matchId, winnerId, reason, localScore, opponentScore, handRound, isRetry: true);
         }
-        // Production may replay the original receipt snapshot for a durable operation key.
-        // Authenticate/validate that receipt first, then reconcile it with a fresh read before
-        // applying it to a newer session state. Never roll registration, tables or balances back.
-        var receipt = ReadServiceReceipt(operation, response, snapshot.tournamentId, null, key);
-        Snapshot result;
-        if (receipt.revision < snapshot.revision || receipt.wallet.revision < snapshot.wallet.revision)
-            result = await Get(snapshot.tournamentId, snapshot);
-        else { Validate(receipt, snapshot.tournamentId, LocalId, snapshot); result = receipt; }
-        if (operation == "join" && allowNewRegistration && CanRegisterAfterReplayedExit(receipt, result, LocalId))
+
+        Snapshot result = ReadServiceReceipt(operation, response, tournamentId, null, key);
+        // A replayed receipt may be older than what we already know; always continue from the newest state.
+        if (result.revision < snapshot.revision) result = await Get(tournamentId);
+
+        if (operation == "join")
         {
-            ForgetOperation(snapshot.tournamentId, "join", null);
-            ForgetOperation(snapshot.tournamentId, "leave", null);
-            return await Mutate(route, operation, result, allowNewRegistration: false);
+            JoinPasswords.Remove(tournamentId);
+            ForgetOperation(tournamentId, "join", null);
+            ForgetOperation(tournamentId, "leave", null);
         }
-        if (operation == "join" && (result.localStatus == "registered" || result.localStatus == "waiting" || result.localStatus == "playing"))
-            ForgetOperation(snapshot.tournamentId, "leave", null);
-        if (operation == "reconcile") ForgetOperation(snapshot.tournamentId, operation, matchId);
-        if (operation == "leave" && (result.localStatus == "not_registered" || result.localStatus == "withdrawn" || result.status == "cancelled"))
+        if (operation == "reconcile") ForgetOperation(tournamentId, operation, matchId);
+        if (operation == "leave" && AlreadyApplied("leave", result, null, localId))
         {
-            ForgetOperation(snapshot.tournamentId, "join", null);
-            ForgetOperation(snapshot.tournamentId, "leave", null);
+            ForgetOperation(tournamentId, "join", null);
+            ForgetOperation(tournamentId, "leave", null);
         }
         return result;
     }
@@ -218,13 +296,14 @@ public static class TrucoTournamentService
             var snapshot = ReadReceipt(response, tournamentId, LocalId, previous, key);
             if (previous == null || snapshot.revision != previous.revision || key != null)
                 TrucoDebugLog.Log(TrucoDebugLog.Category.Api,
-                    $"Tournament {operation} confirmed state={snapshot.status} revision={snapshot.revision} assigned={snapshot.localAssignment != null}.");
+                    $"Tournament {operation} confirmed state={snapshot.status} local={snapshot.localStatus} revision={snapshot.revision} " +
+                    $"seats={RegisteredCount(snapshot)}/{snapshot.maxPlayers} assigned={snapshot.PlayableAssignment?.roomName ?? "none"}.");
             return snapshot;
         }
         catch (InvalidOperationException exception)
         {
             TrucoDebugLog.Warn(TrucoDebugLog.Category.Api,
-                $"Tournament {operation} response did not validate against contract v1 ({exception.InnerException?.Message ?? "unknown validation failure"}).");
+                $"Tournament {operation} response did not validate against contract v1 ({exception.InnerException?.Message ?? exception.Message}).");
             throw;
         }
     }
@@ -247,6 +326,8 @@ public static class TrucoTournamentService
         PlayerPrefs.DeleteKey(key); PlayerPrefs.DeleteKey(key + "_body"); PlayerPrefs.Save();
     }
 
+    // ───────────────────────── Reading ─────────────────────────
+
     public static Snapshot ReadReceipt(string json, string expectedTournament, string localPlayerId,
         Snapshot previous = null, string idempotencyKey = null)
     {
@@ -262,30 +343,22 @@ public static class TrucoTournamentService
             if (data?["schemaVersion"]?.Type != JTokenType.Integer || data["schemaVersion"].Value<int>() != 1)
                 throw new InvalidOperationException("Expected data.schemaVersion=1");
             if (raw == null) throw new InvalidOperationException("Missing data.snapshot");
-            foreach (string field in new[] { "revision", "maxPlayers", "targetScore", "entryFee", "advertisedPrize" })
+            foreach (string field in new[] { "revision", "maxPlayers", "entryFee" })
                 RequireType(raw, field, JTokenType.Integer, "snapshot");
             RequireType(raw, "withFlor", JTokenType.Boolean, "snapshot");
-            foreach (string field in new[] { "participants", "matches", "refunds" })
+            foreach (string field in new[] { "participants", "matches" })
                 RequireType(raw, field, JTokenType.Array, "snapshot");
-            RequireType(raw, "wallet", JTokenType.Object, "snapshot");
-            var wallet = (JObject)raw["wallet"];
-            foreach (string field in new[] { "available", "held", "revision" })
-                RequireType(wallet, field, JTokenType.Integer, "snapshot.wallet");
-            if (idempotencyKey != null && (string)data["idempotencyKey"] != idempotencyKey)
+            // A write receipt that names a different operation key belongs to another request.
+            string echoed = data["idempotencyKey"]?.Type == JTokenType.String ? (string)data["idempotencyKey"] : null;
+            if (idempotencyKey != null && echoed != null && echoed != idempotencyKey)
                 throw new InvalidOperationException("Missing or mismatched idempotency receipt");
-            foreach (var row in RequireRows(raw, "participants"))
-            {
-                RequireType(row, "position", JTokenType.Integer, row.Path);
-                RequireType(row, "entryPaid", JTokenType.Boolean, row.Path);
-            }
-            foreach (var row in RequireRows(raw, "matches"))
-            {
-                RequireType(row, "round", JTokenType.Integer, row.Path);
-                RequireType(row, "index", JTokenType.Integer, row.Path);
-            }
-            foreach (var row in RequireRows(raw, "refunds")) RequireType(row, "amount", JTokenType.Integer, row.Path);
-            if (raw["payout"] is JObject payout && (string)payout["status"] == "paid")
-                RequireType(payout, "amount", JTokenType.Integer, "snapshot.payout");
+            // Drop non-object rows instead of rejecting the whole tournament.
+            foreach (string field in new[] { "participants", "matches", "refunds" })
+                if (raw[field] is JArray rows)
+                    raw[field] = new JArray(rows.Where(row => row is JObject));
+            if (raw["wallet"] != null && raw["wallet"].Type != JTokenType.Object) raw.Remove("wallet");
+            if (raw["payout"] != null && raw["payout"].Type != JTokenType.Object) raw.Remove("payout");
+            if (raw["localAssignment"] != null && raw["localAssignment"].Type != JTokenType.Object) raw.Remove("localAssignment");
             var snapshot = raw.ToObject<Snapshot>();
             Validate(snapshot, expectedTournament, localPlayerId, previous);
             return snapshot;
@@ -293,7 +366,7 @@ public static class TrucoTournamentService
         catch (Exception exception) when (exception is JsonException || exception is InvalidOperationException
             || exception is ArgumentException || exception is OverflowException || exception is FormatException)
         {
-            string reason = exception is InvalidOperationException ? exception.Message : "Malformed JSON or field value";
+            string reason = exception is InvalidOperationException ? exception.Message : "Malformed JSON or field value: " + exception.Message;
             throw new InvalidOperationException("El servidor no confirmó un estado de torneo válido.", new InvalidOperationException(reason));
         }
     }
@@ -305,142 +378,58 @@ public static class TrucoTournamentService
             throw new InvalidOperationException($"{path}.{field}: expected {expected}, received {actual?.ToString() ?? "missing"}");
     }
 
-    static IEnumerable<JObject> RequireRows(JObject snapshot, string field)
-    {
-        var rows = (JArray)snapshot[field];
-        for (int index = 0; index < rows.Count; index++)
-        {
-            if (rows[index] is not JObject row)
-                throw new InvalidOperationException($"snapshot.{field}[{index}]: expected Object, received {rows[index].Type}");
-            yield return row;
-        }
-    }
-
+    /// <summary>
+    /// Normalizes a snapshot in place. Throws only when the snapshot cannot be used at all
+    /// (other tournament, unknown lifecycle, unsupported size). Everything else is cleaned up.
+    /// </summary>
     public static void Validate(Snapshot value, string tournamentId, string localPlayerId, Snapshot previous = null)
     {
-        if (value == null || value.tournamentId != tournamentId || value.revision < 0 || !States.Contains(value.status ?? "")
-            || !LocalStates.Contains(value.localStatus ?? "") || (value.maxPlayers != 4 && value.maxPlayers != 8)
-            || (value.targetScore != 15 && value.targetScore != 30) || value.entryFee < 0 || value.advertisedPrize < 0
-            || value.wallet == null || value.wallet.available < 0 || value.wallet.held < 0 || value.wallet.revision < 0
-            || value.participants == null || value.matches == null || value.refunds == null || value.participants.Count > value.maxPlayers)
-            throw new InvalidOperationException("Incomplete tournament snapshot");
-        var ids = new HashSet<string>(); var positions = new HashSet<int>(); var entries = new HashSet<string>();
-        foreach (var player in value.participants)
-            if (player == null || string.IsNullOrWhiteSpace(player.playerId) || string.IsNullOrWhiteSpace(player.registrationId)
-                || !ids.Add(player.playerId) || !entries.Add(player.registrationId)
-                || player.position < 0 || player.position >= value.maxPlayers || !positions.Add(player.position)
-                || player.status != "registered" && player.status != "eliminated" && player.status != "withdrawn")
-                throw new InvalidOperationException("Invalid tournament participants");
-        bool started = value.status == "playing" || value.status == "completed" || value.status == "starting";
-        if (started && (value.participants.Count != value.maxPlayers || value.participants.Any(p => !p.entryPaid)))
-            throw new InvalidOperationException("Unconfirmed tournament entries");
-        if (value.localStatus != "not_registered" && value.localStatus != "withdrawn"
-            && !value.participants.Any(p => p.playerId == localPlayerId && p.status != "withdrawn"))
-            throw new InvalidOperationException("Foreign authenticated tournament state");
+        if (value == null || string.IsNullOrWhiteSpace(value.tournamentId) || value.tournamentId != tournamentId)
+            throw new InvalidOperationException("Foreign tournament snapshot");
+        value.status = SessionTournament.NormalizeStatus(value.status);
+        if (value.status == "active") value.status = "playing";
+        if (!States.Contains(value.status ?? "")) throw new InvalidOperationException("Unknown tournament status " + (value.status ?? "missing"));
+        if (value.maxPlayers != 4 && value.maxPlayers != 8) throw new InvalidOperationException("Unsupported tournament size " + value.maxPlayers);
+        if (value.revision < 0) throw new InvalidOperationException("Negative tournament revision");
+        if (previous != null && previous.tournamentId != value.tournamentId) throw new InvalidOperationException("Foreign tournament snapshot");
+
+        value.targetScore = TrucoMatchRules.NormalizeTargetScore(value.targetScore);
+        value.entryFee = Math.Max(0, value.entryFee);
+        value.advertisedPrize = Math.Max(0, value.advertisedPrize);
+        value.participants = (value.participants ?? new List<Participant>()).Where(p => p != null && !string.IsNullOrWhiteSpace(p.playerId)).ToList();
+        foreach (var p in value.participants) if (string.IsNullOrEmpty(p.status)) p.status = "registered";
+        value.refunds = (value.refunds ?? new List<Refund>()).Where(r => r != null && !string.IsNullOrWhiteSpace(r.playerId)).ToList();
+        value.wallet ??= new Wallet();
+
+        if (!LocalStates.Contains(value.localStatus ?? ""))
+            value.localStatus = Entry(value, localPlayerId) != null ? "registered" : "not_registered";
+
+        // Keep one row per bracket slot inside the bracket's shape. The server row wins.
         int rounds = value.maxPlayers == 8 ? 3 : 2;
-        var keys = new HashSet<string>(); var matchIds = new HashSet<string>();
-        foreach (var match in value.matches)
+        var bySlot = new Dictionary<string, Match>();
+        foreach (var match in value.matches ?? new List<Match>())
         {
             if (match == null || match.round < 0 || match.round >= rounds || match.index < 0
-                || match.index >= value.maxPlayers / (1 << (match.round + 1)) || !keys.Add(match.round + ":" + match.index)
-                || match.status != "waiting" && match.status != "ready" && match.status != "playing" && match.status != "finished" && match.status != "cancelled")
-                throw new InvalidOperationException("Invalid tournament matches");
-            bool playable = match.status == "ready" || match.status == "playing" || match.status == "finished";
-            if (playable && (string.IsNullOrWhiteSpace(match.matchId) || !matchIds.Add(match.matchId)
-                || match.roomName != TournamentBracketState.MatchRoomName(tournamentId, match.round, match.index)
-                || !ids.Contains(match.firstPlayerId ?? "") || !ids.Contains(match.secondPlayerId ?? "") || match.firstPlayerId == match.secondPlayerId))
-                throw new InvalidOperationException("Unconfirmed tournament table");
-            if (match.status == "finished" && match.winnerId != match.firstPlayerId && match.winnerId != match.secondPlayerId)
-                throw new InvalidOperationException("Invalid tournament winner");
-            if (match.status != "finished" && !string.IsNullOrEmpty(match.winnerId)) throw new InvalidOperationException("Unconfirmed tournament winner");
+                || match.index >= value.maxPlayers / (1 << (match.round + 1))) continue;
+            if (!MatchStates.Contains(match.status ?? "")) match.status = "waiting";
+            if (match.status != "finished") match.winnerId = null;
+            else if (match.winnerId != match.firstPlayerId && match.winnerId != match.secondPlayerId) match.status = "playing";
+            if ((match.status == "ready" || match.status == "playing" || match.status == "finished")
+                && !string.IsNullOrWhiteSpace(match.matchId) && string.IsNullOrWhiteSpace(match.roomName))
+                match.roomName = TournamentBracketState.MatchRoomName(value.tournamentId, match.round, match.index);
+            bySlot[match.round + ":" + match.index] = match;
         }
-        if (value.status == "completed" && (value.matches.Count != value.maxPlayers - 1 || !HasCompleteOpeningRound(value)))
-            throw new InvalidOperationException("Incomplete tournament bracket");
-        if (started && !TournamentStartupValidation.IsValidBracketProjection(ToBracket(value), value.maxPlayers))
-            throw new InvalidOperationException("Inconsistent tournament bracket");
-        if (value.localAssignment != null)
-        {
-            var assignment = value.localAssignment;
-            var table = value.matches.FirstOrDefault(m => m.round == assignment.round && m.index == assignment.index);
-            if (!started || value.status == "completed" || table == null || table.status != "ready" && table.status != "playing" || table.matchId != assignment.matchId
-                || table.roomName != assignment.roomName || assignment.playerIds == null || assignment.playerIds.Count != 2
-                || !assignment.playerIds.Contains(localPlayerId) || !assignment.playerIds.Contains(table.firstPlayerId)
-                || !assignment.playerIds.Contains(table.secondPlayerId)) throw new InvalidOperationException("Foreign tournament assignment");
-        }
-        var refundReceipts = new HashSet<string>(StringComparer.Ordinal);
-        var unsettledPlayers = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var refund in value.refunds)
-            if (refund == null || refund.amount < 0 || string.IsNullOrWhiteSpace(refund.playerId)
-                || refund.status != "pending" && refund.status != "refunded" && refund.status != "not_due"
-                || refund.status == "not_due" && refund.amount != 0
-                || refund.status == "refunded" && (string.IsNullOrWhiteSpace(refund.refundId) || !refundReceipts.Add(refund.refundId))
-                || refund.status != "refunded" && !unsettledPlayers.Add(refund.playerId)) throw new InvalidOperationException("Invalid refund receipt");
-        if (value.status == "cancelled" && value.entryFee > 0)
-            foreach (var participant in value.participants.Where(p => p.entryPaid))
-            {
-                var refund = RefundForPlayer(value, participant.playerId);
-                if (refund == null || refund.status == "not_due" || refund.amount != value.entryFee)
-                    throw new InvalidOperationException("Cancelled paid entries require a full refund without commission");
-            }
-        if (value.payout != null && value.payout.status != "pending" && value.payout.status != "paid" && value.payout.status != "not_due")
-            throw new InvalidOperationException("Invalid payout state");
-        if (value.payout?.status == "paid" && !HasPaidPayout(value)) throw new InvalidOperationException("Unconfirmed payout");
-        if (value.localStatus == "champion" && !value.matches.Any(m => m.round == rounds - 1 && m.index == 0
-            && m.status == "finished" && m.winnerId == localPlayerId)) throw new InvalidOperationException("Unconfirmed champion");
-        if (previous != null)
-        {
-            if (previous.tournamentId != value.tournamentId || value.revision < previous.revision || value.wallet.revision < previous.wallet.revision)
-                throw new InvalidOperationException("Stale tournament revision");
-            if (value.revision == previous.revision && Canonical(value, localPlayerId) != Canonical(previous, localPlayerId))
-                throw new InvalidOperationException("Conflicting tournament revision");
-            if ((previous.status == "completed" || previous.status == "cancelled") && value.status != previous.status)
-                throw new InvalidOperationException("Terminal tournament state changed");
-            if (previous.payout?.status == "paid" && (value.payout?.status != "paid" || value.payout.payoutId != previous.payout.payoutId
-                || value.payout.amount != previous.payout.amount || value.payout.championId != previous.payout.championId))
-                throw new InvalidOperationException("Confirmed payout changed");
-            foreach (var refund in previous.refunds.Where(r => r.status == "refunded"))
-                if (!value.refunds.Any(r => r.playerId == refund.playerId && r.refundId == refund.refundId
-                    && r.amount == refund.amount && r.status == "refunded")) throw new InvalidOperationException("Confirmed refund changed");
-            if (previous.status != "registration" && previous.matches.Count > 0)
-            {
-                if (previous.maxPlayers != value.maxPlayers || previous.withFlor != value.withFlor || previous.targetScore != value.targetScore
-                    || previous.participants.Any(p => !value.participants.Any(n => n.playerId == p.playerId && n.position == p.position)))
-                    throw new InvalidOperationException("Tournament assignments changed");
-                foreach (var old in previous.matches.Where(m => !string.IsNullOrEmpty(m.matchId)))
-                    if (!value.matches.Any(m => m.round == old.round && m.index == old.index && m.matchId == old.matchId
-                        && m.roomName == old.roomName && m.firstPlayerId == old.firstPlayerId && m.secondPlayerId == old.secondPlayerId
-                        && (old.status != "finished" || m.status == "finished" && m.winnerId == old.winnerId)))
-                        throw new InvalidOperationException("Tournament result or table identity changed");
-            }
-        }
-        if (value.matches.Count > 0) ToBracket(value);
+        value.matches = bySlot.Values.OrderBy(m => m.round).ThenBy(m => m.index).ToList();
         value.PlayableAssignment = ResolvePlayableAssignment(value, localPlayerId);
-    }
-
-    static string Canonical(Snapshot value, string localPlayerId)
-    {
-        var json = JObject.FromObject(value);
-        json["participants"] = JArray.FromObject(value.participants.OrderBy(p => p.position));
-        json["matches"] = JArray.FromObject(value.matches.OrderBy(m => m.round).ThenBy(m => m.index));
-        json["refunds"] = JArray.FromObject(value.refunds.OrderBy(r => r.playerId, StringComparer.Ordinal)
-            .ThenBy(r => r.refundId, StringComparer.Ordinal).ThenBy(r => r._id, StringComparer.Ordinal).ThenBy(r => r.status, StringComparer.Ordinal));
-        var assignment = ResolvePlayableAssignment(value, localPlayerId) ?? value.localAssignment;
-        if (assignment != null)
-        {
-            json["localAssignment"] = JObject.FromObject(assignment);
-            json["localAssignment"]["playerIds"] = JArray.FromObject(assignment.playerIds.OrderBy(id => id, StringComparer.Ordinal));
-        }
-        return json.ToString(Formatting.None);
     }
 
     public static bool HasPaidPayout(Snapshot value)
     {
         var payout = value?.payout;
-        var final = value?.matches?.FirstOrDefault(m => m.round == (value.maxPlayers == 8 ? 2 : 1) && m.index == 0);
-        return value?.status == "completed" && (value.maxPlayers == 4 || value.maxPlayers == 8)
-            && payout?.status == "paid" && payout.amount.HasValue && payout.amount.Value >= 0
-            && payout.currency == "TRUCOINS" && !string.IsNullOrWhiteSpace(payout.payoutId)
-            && final?.status == "finished" && !string.IsNullOrWhiteSpace(final.winnerId) && payout.championId == final.winnerId;
+        var final = FinalMatch(value);
+        return value?.status == "completed" && payout?.status == "paid" && payout.amount.HasValue && payout.amount.Value >= 0
+            && final?.status == "finished" && !string.IsNullOrWhiteSpace(final.winnerId)
+            && (string.IsNullOrEmpty(payout.championId) || payout.championId == final.winnerId);
     }
 
     /// <summary>Past refunded entries can coexist with the current entry's pending refund.</summary>
@@ -450,31 +439,46 @@ public static class TrucoTournamentService
         if (rows == null || rows.Count == 0) return null;
         var pending = rows.FirstOrDefault(r => r.status == "pending");
         if (pending != null) return pending;
-        var entry = snapshot.participants?.FirstOrDefault(p => p.playerId == playerId);
+        var entry = snapshot.participants?.LastOrDefault(p => p.playerId == playerId);
         var linked = rows.LastOrDefault(r => !string.IsNullOrEmpty(r.registrationId) && r.registrationId == entry?.registrationId);
         if (linked != null) return linked;
         return rows.OrderBy(r => r._id ?? "", StringComparer.Ordinal).Last();
     }
 
+    /// <summary>Bracket for display, built from the server's own table rows (never the other way round).</summary>
     public static TournamentBracketState ToBracket(Snapshot snapshot)
     {
         var state = new TournamentBracketState(snapshot.maxPlayers);
-        var byPosition = new User[snapshot.maxPlayers];
-        foreach (var p in snapshot.participants) byPosition[p.position] = new User { _id = p.playerId, username = p.name };
-        state.Seed(byPosition);
+        // Seed opening slots from the seat order first, then let published tables override them.
+        var seats = ActiveParticipants(snapshot).Where(p => p.position >= 0 && p.position < snapshot.maxPlayers)
+            .GroupBy(p => p.position).Select(g => g.Last());
+        foreach (var seat in seats)
+        {
+            var table = state.rounds[0][seat.position / 2];
+            var slot = seat.position % 2 == 0 ? table.first : table.second;
+            slot.playerId = seat.playerId; slot.playerName = seat.name;
+        }
         foreach (var match in snapshot.matches.OrderBy(m => m.round).ThenBy(m => m.index))
         {
-            var projected = state.rounds[match.round][match.index];
-            // The server can publish placeholder rows before it commits every opening room.
-            if (snapshot.status != "completed" && match.status == "waiting"
-                && string.IsNullOrEmpty(match.matchId) && string.IsNullOrEmpty(match.roomName)
-                && string.IsNullOrEmpty(match.firstPlayerId) && string.IsNullOrEmpty(match.secondPlayerId)) continue;
-            if ((projected.first.playerId ?? "") != (match.firstPlayerId ?? "")
-                || (projected.second.playerId ?? "") != (match.secondPlayerId ?? "")) throw new InvalidOperationException("Bracket ancestry mismatch");
-            if (match.status == "finished")
+            if (match.round >= state.rounds.Count || match.index >= state.rounds[match.round].Count) continue;
+            var target = state.rounds[match.round][match.index];
+            if (!string.IsNullOrEmpty(match.firstPlayerId) || !string.IsNullOrEmpty(match.secondPlayerId))
             {
-                var name = snapshot.participants.FirstOrDefault(p => p.playerId == match.winnerId)?.name;
-                if (!state.RecordWinner(match.round, match.index, match.winnerId, name)) throw new InvalidOperationException("Invalid bracket result");
+                target.first.playerId = match.firstPlayerId; target.first.playerName = NameOf(snapshot, match.firstPlayerId);
+                target.second.playerId = match.secondPlayerId; target.second.playerName = NameOf(snapshot, match.secondPlayerId);
+            }
+            if (match.status == "finished" && !string.IsNullOrEmpty(match.winnerId))
+            {
+                target.winnerId = match.winnerId; target.winnerName = NameOf(snapshot, match.winnerId);
+                target.first.eliminated = target.first.playerId != match.winnerId;
+                target.second.eliminated = target.second.playerId != match.winnerId;
+                if (match.round + 1 < state.rounds.Count)
+                {
+                    var parent = state.rounds[match.round + 1][match.index / 2];
+                    var slot = match.index % 2 == 0 ? parent.first : parent.second;
+                    // Only fill an empty slot; a published parent row (processed later) has the final say.
+                    if (string.IsNullOrEmpty(slot.playerId)) { slot.playerId = match.winnerId; slot.playerName = target.winnerName; }
+                }
             }
         }
         return state;
@@ -485,23 +489,37 @@ public static class TrucoTournamentService
         if (assignment == null) return null;
         return new TournamentMatch { matchId = assignment.matchId, roomName = assignment.roomName, round = assignment.round,
             matchIndex = assignment.index, playerIds = new List<string>(assignment.playerIds),
-            playerNames = assignment.playerIds.Select(id => snapshot.participants.First(p => p.playerId == id).name).ToList() };
+            playerNames = assignment.playerIds.Select(id => NameOf(snapshot, id)).ToList() };
     }
 
+    /// <summary>
+    /// The one table this player must sit at now, taken from the server's match rows. Works the same
+    /// for semifinals, quarterfinals (8 players) and the final, and for reconnects.
+    /// </summary>
     static Assignment ResolvePlayableAssignment(Snapshot snapshot, string localPlayerId)
     {
-        if (snapshot.status != "playing" || !HasCompleteOpeningRound(snapshot) || !HasConfirmedEntry(snapshot, localPlayerId)
-            || snapshot.localStatus != "registered" && snapshot.localStatus != "waiting" && snapshot.localStatus != "playing") return null;
+        if (snapshot.status != "playing" || string.IsNullOrWhiteSpace(localPlayerId)
+            || snapshot.localStatus == "eliminated" || snapshot.localStatus == "withdrawn" || snapshot.localStatus == "not_registered"
+            || snapshot.localStatus == "champion" || !HasConfirmedEntry(snapshot, localPlayerId)) return null;
 
-        // An authenticated bracket row can identify the existing seat even if the
-        // API omits its duplicate localAssignment field. Photon still requires a room-scoped ticket.
-        var candidates = snapshot.matches.Where(m => (m.status == "ready" || m.status == "playing")
-            && (m.firstPlayerId == localPlayerId || m.secondPlayerId == localPlayerId)).Take(2).ToArray();
-        if (candidates.Length != 1) return null;
-        var match = candidates[0];
-        var players = new List<string> { match.firstPlayerId, match.secondPlayerId };
-        if (players.Any(id => !snapshot.participants.Any(p => p.playerId == id && p.entryPaid && p.status == "registered"))) return null;
-        return snapshot.localAssignment ?? new Assignment { matchId = match.matchId, roomName = match.roomName,
-            round = match.round, index = match.index, playerIds = players };
+        bool Playable(Match m) => m != null && (m.status == "ready" || m.status == "playing")
+            && !string.IsNullOrWhiteSpace(m.matchId) && !string.IsNullOrWhiteSpace(m.firstPlayerId) && !string.IsNullOrWhiteSpace(m.secondPlayerId)
+            && m.firstPlayerId != m.secondPlayerId && (m.firstPlayerId == localPlayerId || m.secondPlayerId == localPlayerId);
+
+        Match table = null;
+        var hint = snapshot.localAssignment;
+        if (hint != null)
+            table = snapshot.matches.FirstOrDefault(m => Playable(m) && (m.matchId == hint.matchId || m.round == hint.round && m.index == hint.index));
+        // Without (or with a stale) hint, the latest round that seats this player is the current one.
+        table ??= snapshot.matches.Where(Playable).OrderByDescending(m => m.round).FirstOrDefault();
+        if (table == null) return null;
+
+        string opponent = table.firstPlayerId == localPlayerId ? table.secondPlayerId : table.firstPlayerId;
+        // Never open a room for an opponent the server says has left; the server settles that table.
+        if (snapshot.participants.Any(p => p.playerId == opponent && p.status == "withdrawn")
+            && !snapshot.participants.Any(p => p.playerId == opponent && p.status != "withdrawn")) return null;
+
+        return new Assignment { matchId = table.matchId, roomName = table.roomName, round = table.round, index = table.index,
+            playerIds = new List<string> { table.firstPlayerId, table.secondPlayerId } };
     }
 }

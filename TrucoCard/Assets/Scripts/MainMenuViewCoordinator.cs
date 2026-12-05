@@ -172,6 +172,13 @@ public static class MainMenuViewCoordinator
         {
             if (MH.Multiplayer.MultiplayerController.IsTournamentActive)
             {
+                if (MH.Multiplayer.MultiplayerController.IsStillCompeting())
+                {
+                    TrucoConfirmDialog.Show("¿ABANDONAR EL TORNEO?", MH.Multiplayer.MultiplayerController.LeaveWarning(),
+                        "SEGUIR AQUÍ", "ABANDONAR",
+                        () => { _ = MH.Multiplayer.MultiplayerController.LeaveTournamentByPlayerAsync(ShowMenuTab); });
+                    return;
+                }
                 _ = MH.Multiplayer.MultiplayerController.LeaveTournamentByPlayerAsync(ShowMenuTab);
                 return;
             }
@@ -537,6 +544,13 @@ public static class MainMenuViewCoordinator
         {
             if (MH.Multiplayer.MultiplayerController.IsTournamentActive)
             {
+                if (MH.Multiplayer.MultiplayerController.IsStillCompeting())
+                {
+                    TrucoConfirmDialog.Show("¿ABANDONAR EL TORNEO?", MH.Multiplayer.MultiplayerController.LeaveWarning(),
+                        "SEGUIR AQUÍ", "ABANDONAR",
+                        () => { _ = MH.Multiplayer.MultiplayerController.LeaveTournamentByPlayerAsync(ShowMenuTab); });
+                    return;
+                }
                 _ = MH.Multiplayer.MultiplayerController.LeaveTournamentByPlayerAsync(ShowMenuTab);
                 return;
             }

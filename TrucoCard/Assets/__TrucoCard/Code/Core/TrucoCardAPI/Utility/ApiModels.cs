@@ -30,6 +30,8 @@ public class Tournament
     public int targetScore = TrucoMatchRules.DefaultTargetScore;
     public bool passwordRequired;
     public bool rulesConfirmed;
+    /// <summary>Server-side count of paid, non-withdrawn seats (-1 when the server did not send it).</summary>
+    public int registeredPlayerCount = -1;
 
 }
 

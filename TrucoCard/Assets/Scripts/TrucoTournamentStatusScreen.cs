@@ -17,6 +17,7 @@ public sealed class TrucoTournamentStatusScreen : MonoBehaviour
         Phase = phase; Detail = detail;
         if (phase == TrucoTournamentPhase.None || phase == TrucoTournamentPhase.Playing || phase == TrucoTournamentPhase.Completed)
         { Hide(); return; }
+        TrucoEventSystem.Ensure();
         if (_instance == null)
         {
             var go = new GameObject("TournamentStatus"); DontDestroyOnLoad(go);
@@ -59,7 +60,7 @@ public sealed class TrucoTournamentStatusScreen : MonoBehaviour
             $"{(request.WithFlor ? "Con Flor" : "Sin Flor")}  ·  {request.TargetScore} puntos\n{request.MaxPlayerCount} jugadores  ·  Premio previsto: {request.Prize} Trucoins";
         if ((Phase == TrucoTournamentPhase.Filling || Phase == TrucoTournamentPhase.CreatingMatches) && MultiplayerController.CurrentSnapshot is { } snapshot)
         {
-            int confirmed = snapshot.participants.FindAll(player => player.entryPaid && player.status == "registered").Count;
+            int confirmed = TrucoTournamentService.RegisteredCount(snapshot);
             _seats.text = $"{confirmed}/{snapshot.maxPlayers} inscriptos\n" + _seats.text;
         }
     }

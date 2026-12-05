@@ -51,6 +51,7 @@ public class TournamentPasswordInputOverlay : MonoBehaviour
         try
         {
             validated = await ApiController.ValidatePrivateTournament(_targetTournamentId, passwordInput);
+            if (validated) TrucoTournamentService.SetJoinPassword(_targetTournamentId, passwordInput);
         }
         catch (Exception ex)
         {

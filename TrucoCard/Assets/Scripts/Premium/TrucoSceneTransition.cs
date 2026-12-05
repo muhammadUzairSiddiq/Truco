@@ -92,6 +92,11 @@ public class TrucoSceneTransition : MonoBehaviour
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (mode != LoadSceneMode.Single) return;
+        // TempScene (between tournament tables) has no EventSystem; without one the persistent
+        // bracket / champion / status overlays render but ignore every tap.
+        if (UnityEngine.EventSystems.EventSystem.current == null
+            && FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
+            TrucoEventSystem.Ensure();
         if (_holdCoverUntilReleased && scene.name == "Gameplay")
         {
             // Stay black until the deal paints card faces (ShowDealtHandCards → ReleaseCover).

@@ -1,3 +1,4 @@
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -135,8 +136,9 @@ public class TournamentCardItem : MonoBehaviour
         if (background != null) TrucoMenuTheme.Surface(background, TrucoMenuTheme.Brown);
         bool registered = _iTournamentData.IsCurrentUserRegistered();
         bool open = _iTournamentData.status == "registration";
-        int n = _iTournamentData.participants != null ? _iTournamentData.participants.Count : 0;
         int max = Mathf.Max(1, _iTournamentData.maxPlayers);
+        int n = Mathf.Min(_iTournamentData.RegisteredCount(), max);
+        bool full = open && n >= max;
         int score = TrucoMatchRules.NormalizeTargetScore(_iTournamentData.targetScore);
         string flor = _iTournamentData.rulesConfirmed ? (_iTournamentData.withFlor ? "Con Flor" : "Sin Flor") : "Reglas por confirmar";
 
@@ -162,12 +164,13 @@ public class TournamentCardItem : MonoBehaviour
             null, null, null, null);
 
         var passRow = transform.Find("PasswordRow");
-        if (passRow != null) passRow.gameObject.SetActive(priv && open && !registered);
+        if (passRow != null) passRow.gameObject.SetActive(priv && open && !full && !registered);
         if (_joinTournamentBtn != null)
         {
-            _joinTournamentBtn.gameObject.SetActive(!priv || registered || !open);
+            _joinTournamentBtn.gameObject.SetActive(!priv || registered || !open || full);
             var cap = _joinTournamentBtn.GetComponentInChildren<TextMeshProUGUI>(true);
-            if (cap != null) cap.text = registered ? "ENTRAR" : open ? "INSCRIBIRSE" : "VER ESTADO";
+            if (cap != null) cap.text = registered ? (open ? "ENTRAR" : "VOLVER AL TORNEO")
+                : !open ? "EN CURSO" : full ? "COMPLETO" : "INSCRIBIRSE";
             _joinTournamentBtn.onClick.RemoveAllListeners();
             _joinTournamentBtn.onClick.AddListener(JoinTournamentBtn_fn);
         }
@@ -329,6 +332,7 @@ public class TournamentCardItem : MonoBehaviour
             AppManager.Instance?.DisplayNotification("Volvé a iniciar sesión para inscribirte.");
             return;
         }
+        // Registered players always go through (reconnect). The server read below re-checks everything.
         ConfirmRegistration();
     }
 
@@ -339,7 +343,12 @@ public class TournamentCardItem : MonoBehaviour
         try { ok = await ApiController.ValidatePrivateTournament(_iTournamentData._id, password); }
         catch (System.Exception) { }
         AppManager.Instance.HideLoadingUI();
-        if (ok) ConfirmRegistration(passwordVerified: true);
+        if (ok)
+        {
+            // The join itself also carries the password for private tournaments.
+            TrucoTournamentService.SetJoinPassword(_iTournamentData._id, password);
+            ConfirmRegistration(passwordVerified: true);
+        }
         else AppManager.Instance.DisplayNotification(TrucoTextosClient.ContrasenaIncorrecta);
     }
 
@@ -363,19 +372,26 @@ public class TournamentCardItem : MonoBehaviour
             if (this != null) ApiController.ShowExpiredSession();
             return;
         }
-        catch (System.Exception)
+        catch (System.Exception exception)
         {
-            if (this != null) AppManager.Instance?.DisplayNotification("No se pudieron confirmar las reglas del torneo. Volvé a intentar.");
+            TrucoDebugLog.Warn(TrucoDebugLog.Category.Api, "Tournament card read failed for " + _iTournamentData?._id + ": "
+                + (exception.InnerException?.Message ?? exception.Message));
+            if (this != null) AppManager.Instance?.DisplayNotification(exception is HttpApiClient.RequestException
+                ? "No se pudo consultar el torneo. Revisá tu conexión y volvé a intentar."
+                : "No se pudieron confirmar las reglas del torneo. Volvé a intentar.");
             return;
         }
         finally { _checkingRegistration = false; }
+        // Existing participants (including after a disconnect) always get back in.
         if (TrucoTournamentService.HasConfirmedEntry(snapshot, ApiController.GetSessionUser?.Data?._id)) { DoMatchMaking(); return; }
         if (snapshot.status != "registration")
         {
-            AppManager.Instance?.DisplayNotification("Las inscripciones ya cerraron y tu cuenta no tiene una inscripción confirmada en este torneo.");
+            AppManager.Instance?.DisplayNotification(snapshot.status == "completed" ? "Este torneo ya terminó."
+                : snapshot.status == "cancelled" ? "Este torneo fue cancelado."
+                : "Este torneo ya comenzó. No acepta nuevas inscripciones.");
             return;
         }
-        if (snapshot.participants.Count >= snapshot.maxPlayers)
+        if (TrucoTournamentService.IsFull(snapshot))
         {
             AppManager.Instance?.DisplayNotification("Todos los lugares del torneo están ocupados.");
             return;
@@ -424,6 +440,14 @@ public static class TournamentClientExtensions
         if (t.passwordRequired) return true;
         var ty = (t.type ?? "").ToLowerInvariant();
         return ty == "private" || ty == "privado";
+    }
+
+    /// <summary>Seats taken: prefers the server's registeredPlayerCount, else the non-withdrawn player list.</summary>
+    public static int RegisteredCount(this Tournament t)
+    {
+        if (t == null) return 0;
+        if (t.registeredPlayerCount >= 0) return t.registeredPlayerCount;
+        return t.participants != null ? t.participants.Count(p => p != null && p.status != "withdrawn") : 0;
     }
 
     public static bool IsCurrentUserRegistered(this Tournament t)
