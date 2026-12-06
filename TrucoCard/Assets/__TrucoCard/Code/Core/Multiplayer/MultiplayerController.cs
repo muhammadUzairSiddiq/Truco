@@ -32,6 +32,7 @@ namespace MH.Multiplayer
         static string _presentedAssignment, _shownPayout, _lastSkippedAssignmentLog;
         // Tables this client already played to the end; never re-enter them while the server catches up.
         static readonly HashSet<string> _concludedMatches = new HashSet<string>(StringComparer.Ordinal);
+        static bool _disconnectSettling, _forfeitedByTimeout;
         public static TournamentRequest CurrentTournamentRequest => _currentTournamentRequest;
         public static TrucoTournamentService.Snapshot CurrentSnapshot { get; private set; }
         public static bool IsTournamentActive => _currentTournamentRequest != null;
@@ -247,6 +248,14 @@ namespace MH.Multiplayer
                 TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.Cancelled, copy);
                 return;
             }
+            if (snapshot.localStatus == "withdrawn" && _forfeitedByTimeout)
+            {
+                // Lost by walkover after the reconnection window: follow the bracket like any eliminated player.
+                StopTableForServerState(); TrucoTournamentStatusScreen.SetPhase(TrucoTournamentPhase.None);
+                TournamentBracketOverlay.Show(true);
+                AppManager.Instance?.DisplayNotification("No volviste a tiempo. Perdiste la partida por abandono y tu rival avanzó.");
+                return;
+            }
             if (snapshot.localStatus == "withdrawn")
             { StopTableForServerState(); ShowPending("La salida fue confirmada. Cualquier reembolso pendiente requiere su recibo del servidor."); return; }
             if (snapshot.status == "reconciliation_required") { ShowPending("El servidor está conciliando el resultado y cualquier reembolso."); return; }
@@ -399,18 +408,88 @@ namespace MH.Multiplayer
             await PlayNextBracket();
             if (tournamentChampion && CurrentSnapshot != null) await FinalizeTournamentAsync();
         }
+        /// <summary>
+        /// Disconnect timeout. The connected player (stayer) claims the walkover; the player whose own reconnection
+        /// window expired forfeits. Both keep retrying until the server shows the table resolved, so the bracket
+        /// can never stay on "Confirmando…" waiting for someone to abandon by hand.
+        /// </summary>
         public static async Task ReconcileTournamentAfterDisconnectAsync(string reason = "disconnect_timeout")
         {
-            if (CurrentSnapshot == null) return;
+            if (CurrentSnapshot == null || _disconnectSettling) return;
             int generation = _generation;
+            var table = ActiveMatch;
+            string matchId = table?.matchId ?? TrucoTournamentService.AssignedTable(CurrentSnapshot)?.matchId;
+            bool stayer = reason == "opponent_reconnect_timeout";
             GameManager.Instance?.SetCanPlayCard(false); UIMANAGER.Instance?.DisableButtons();
-            ShowPending("Confirmando la reconexión y el resultado con el servidor…");
+            TurnManager.Instance?.StopAllTurnTimers();
+            ShowPending(stayer ? "Tu rival no volvió a tiempo. Confirmando tu victoria por abandono con el servidor…"
+                : "No pudiste reconectarte a tiempo. Confirmando el resultado con el servidor…");
+            TrucoDebugLog.Log(TrucoDebugLog.Category.Api, $"Disconnect timeout settle start role={(stayer ? "stayer" : "dropped")} match={matchId ?? "?"}.");
+            if (!stayer && !string.IsNullOrEmpty(matchId)) { _concludedMatches.Add(matchId); _forfeitedByTimeout = true; }
+            _disconnectSettling = true;
             try
             {
-                var snapshot = await TrucoTournamentService.Reconcile(CurrentSnapshot, reason);
-                if (generation == _generation) ApplySnapshot(snapshot, force: true);
+                for (int attempt = 0; generation == _generation && attempt < 120; attempt++)
+                {
+                    try
+                    {
+                        var current = attempt == 0 ? CurrentSnapshot : await TrucoTournamentService.Get(CurrentSnapshot.tournamentId, CurrentSnapshot);
+                        if (generation != _generation) return;
+                        if (IsDisconnectResolved(current, matchId)) { ApplySnapshot(current, force: true); return; }
+                        if (attempt == 0)
+                        {
+                            current = await TrucoTournamentService.Reconcile(current, reason, matchId);
+                            if (generation != _generation) return;
+                            if (IsDisconnectResolved(current, matchId)) { LogSettled("reconcile", current, matchId); ApplySnapshot(current, force: true); return; }
+                        }
+                        TrucoTournamentService.Snapshot settled;
+                        if (stayer)
+                        {
+                            var game = GameManager.Instance;
+                            settled = await TrucoTournamentService.FinalizeMatch(current, matchId, LocalId, "walkover",
+                                game?.myPlayerScoreHandler?.GetCurrentScore(), game?.otherPlayerScoreHandler?.GetCurrentScore(), DataHandler.Instance?.roundNumber);
+                        }
+                        else settled = await TrucoTournamentService.Leave(current, "disconnect_timeout");
+                        if (generation != _generation) return;
+                        if (IsDisconnectResolved(settled, matchId))
+                        {
+                            LogSettled(stayer ? "walkover" : "forfeit", settled, matchId);
+                            if (stayer && settled.matches.Any(m => m.matchId == matchId && m.winnerId == LocalId))
+                            {
+                                OnTournamentMatchFinalized?.Invoke(settled.tournamentId);
+                                AppManager.Instance?.DisplayNotification("Tu rival no volvió a tiempo. Ganaste por abandono y avanzás en el torneo.");
+                            }
+                            ApplySnapshot(settled, force: true); return;
+                        }
+                    }
+                    catch (HttpApiClient.RequestException exception) when (exception.StatusCode == 401)
+                    { if (generation == _generation) ApiController.ShowExpiredSession(); return; }
+                    catch (Exception exception)
+                    {
+                        // No network yet, or the server refused this attempt: keep the table blocked and try again.
+                        TrucoDebugLog.Warn(TrucoDebugLog.Category.Api, $"Disconnect timeout settle attempt {attempt} pending: {exception.Message}");
+                    }
+                    await Task.Delay(attempt < 6 ? 3000 : 6000);
+                }
+                if (generation == _generation)
+                    ShowPending("No se pudo confirmar el resultado de la desconexión. Revisá tu conexión; el servidor conserva el estado del torneo.");
             }
-            catch (Exception) { if (generation == _generation) ShowPending("No se pudo confirmar el resultado de la desconexión. No se asignó un ganador ni un reembolso local."); }
+            finally { if (generation == _generation) _disconnectSettling = false; }
+        }
+        static bool IsDisconnectResolved(TrucoTournamentService.Snapshot snapshot, string matchId)
+        {
+            if (snapshot == null) return false;
+            if (snapshot.status == "completed" || snapshot.status == "cancelled") return true;
+            if (snapshot.localStatus == "eliminated" || snapshot.localStatus == "withdrawn" || snapshot.localStatus == "champion") return true;
+            if (string.IsNullOrEmpty(matchId)) return false;
+            var row = snapshot.matches?.FirstOrDefault(m => m.matchId == matchId);
+            return row != null && (row.status == "finished" || row.status == "cancelled");
+        }
+        static void LogSettled(string how, TrucoTournamentService.Snapshot snapshot, string matchId)
+        {
+            var row = snapshot.matches?.FirstOrDefault(m => m.matchId == matchId);
+            TrucoDebugLog.Log(TrucoDebugLog.Category.Api,
+                $"Disconnect timeout settled by {how}: match={matchId} status={row?.status} winner={row?.winnerId} local={snapshot.localStatus} revision={snapshot.revision}.");
         }
         public static async Task<bool> LeaveTournamentByPlayerAsync(Action onCompleteAction = null)
         {
@@ -510,7 +589,7 @@ namespace MH.Multiplayer
         public static void LeaveTournamentMatchmaking(Action onCompleteAction = null)
         {
             if (ActiveMatch != null || _isInTournamentMatch) PhotonNetwork.AutomaticallySyncScene = false;
-            _generation++; _joining = _starting = _refreshing = _advancing = _leaving = _loadingTable = _isInTournamentMatch = _finishing = false;
+            _generation++; _joining = _starting = _refreshing = _advancing = _leaving = _loadingTable = _isInTournamentMatch = _finishing = _disconnectSettling = _forfeitedByTimeout = false;
             ResetAssignedTransport();
             _currentTournamentRequest = null; CurrentSnapshot = null; ActiveMatch = NextMatch = null; BracketState = null;
             _pendingMatchRoomName = _presentedAssignment = _shownPayout = null;

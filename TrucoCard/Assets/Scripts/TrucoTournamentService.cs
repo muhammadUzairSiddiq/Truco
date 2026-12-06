@@ -186,8 +186,8 @@ public static class TrucoTournamentService
     }
     public static Task<Snapshot> Leave(Snapshot snapshot, string reason = "player_leave") =>
         Mutate("TournamentLeave", "leave", snapshot, reason: reason);
-    public static Task<Snapshot> Reconcile(Snapshot snapshot, string reason) =>
-        Mutate("TournamentReconcile", "reconcile", snapshot, reason: reason);
+    public static Task<Snapshot> Reconcile(Snapshot snapshot, string reason, string matchId = null) =>
+        Mutate("TournamentReconcile", "reconcile", snapshot, matchId, reason: reason);
     public static Task<Snapshot> FinalizeMatch(Snapshot snapshot, string matchId, string winnerId,
         string reason = "score", int? localScore = null, int? opponentScore = null, int? handRound = null) =>
         Mutate("TournamentFinalizeMatch", "finalize-match", snapshot, matchId, winnerId, reason, localScore, opponentScore, handRound);
