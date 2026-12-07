@@ -54,20 +54,15 @@ public static class Player1v1MatchExtensions
     }
 
     /// <summary>
-    /// Prize for a 1v1 = total pot (entry × 2) minus the 10% house fee.
-    /// e.g. entry 10 → 18, entry 100 → 180, entry 500 → 900. Backend is the final authority.
+    /// Prize preview for a NEW 1v1 = total pot (entry × 2) minus the commission the SuperAdmin set on the
+    /// server (5/8/10 %, default 10 %). e.g. at 10 %: entry 10 → 18, entry 100 → 180.
+    /// Existing rooms always show their own server <c>prize</c> (see <see cref="GetPrizeForDisplay"/>).
     /// </summary>
-    public static int ComputeOneVsOnePrize(int entryStake)
-    {
-        if (entryStake <= 0) return 0;
-        return Mathf.FloorToInt(entryStake * 2 * 0.9f);
-    }
+    public static int ComputeOneVsOnePrize(int entryStake) =>
+        TrucoOneVsOneCommission.ComputePrize(entryStake, TrucoOneVsOneCommission.Percent);
 
-    public static string FormatEntryPrizeLabel(int entryStake)
-    {
-        int prize = ComputeOneVsOnePrize(entryStake);
-        return string.Format(TrucoTextosClient.EntryPrizeFormat, entryStake, ComputeOneVsOnePrize(entryStake));
-    }
+    public static string FormatEntryPrizeLabel(int entryStake) =>
+        string.Format(TrucoTextosClient.EntryPrizeFormat, entryStake, ComputeOneVsOnePrize(entryStake));
 
     /// <summary>Guest already registered on backend — resume Photon, do not POST /join again.</summary>
     public static bool IsAlreadyRegisteredGuest(this Player1v1Match m) =>

@@ -133,7 +133,7 @@ public static class TrucoProfilePrefsBarUi
     {
         if (profilePanel.Find("ProfileTheme") != null)
         {
-            rt.anchorMin = new Vector2(.06f, .195f); rt.anchorMax = new Vector2(.94f, .345f);
+            rt.anchorMin = new Vector2(.06f, .25f); rt.anchorMax = new Vector2(.94f, .392f);
             rt.offsetMin = rt.offsetMax = Vector2.zero;
             var oldFitter = rt.GetComponent<ContentSizeFitter>(); if (oldFitter != null) oldFitter.enabled = false;
             var image = rt.GetComponent<Image>(); if (image != null) TrucoMenuTheme.Surface(image, TrucoMenuTheme.Card);

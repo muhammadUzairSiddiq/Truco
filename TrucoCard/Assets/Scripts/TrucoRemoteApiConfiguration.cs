@@ -15,6 +15,8 @@ public static class TrucoRemoteApiConfiguration
         public int schemaVersion, revision, minimumClientContractVersion;
         public string apiBaseUrl;
         public TrucoApiEndpointsSO.Endpoint[] endpoints;
+        /// <summary>Optional: 1v1 commission set by SuperAdmin (5, 8 or 10). 0 = not sent.</summary>
+        public int oneVsOneCommissionPercent;
     }
     [Serializable] public sealed class Envelope { public bool success; public Payload data; }
     static TrucoApiEndpointsSO _settings;
@@ -41,6 +43,12 @@ public static class TrucoRemoteApiConfiguration
             if (settings != null) Initialize(settings);
         }
         return _loading ?? (_loading = LoadAsync());
+    }
+    /// <summary>Re-reads the public config (e.g. before showing the Create Room prize preview).</summary>
+    public static Task RefreshAsync()
+    {
+        if (_settings == null) return EnsureLoadedAsync();
+        return _loading = LoadAsync();
     }
     static async Task LoadAsync()
     {
@@ -79,6 +87,7 @@ public static class TrucoRemoteApiConfiguration
         { RequiresClientUpdate = true; return false; }
         if (!Validate(data, _settings, _revision, out _)) return false;
         ApiConfig.ApplyRemoteEndpoints(data.apiBaseUrl, data.endpoints);
+        TrucoOneVsOneCommission.ApplyFromServer(data.oneVsOneCommissionPercent);
         _revision = data.revision;
         RequiresClientUpdate = false;
         if (persist) { PlayerPrefs.SetString(CacheKey, json); PlayerPrefs.Save(); }

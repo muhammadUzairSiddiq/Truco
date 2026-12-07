@@ -39,7 +39,10 @@ public static class TrucoMatchEndUiPolish
         title.text = won ? TrucoTextosClient.GanastePartida : TrucoTextosClient.PerdistePartida;
         title.color = won ? TrucoUiTheme.EntryPrizeAccent : new Color(0.95f, 0.55f, 0.5f, 1f);
 
-        int prize = Player1v1MatchExtensions.ComputeOneVsOnePrize(entryFee);
+        // Server prize for this room wins (commission locked in at creation); preview formula only as fallback.
+        int prize = OneVsOneMatchSession.ServerPrize > 0
+            ? OneVsOneMatchSession.ServerPrize
+            : Player1v1MatchExtensions.ComputeOneVsOnePrize(entryFee);
         if (won && prize > 0)
         {
             var prizeLine = FindOrCreateText(card, "TrucoEndPrize", 28f);

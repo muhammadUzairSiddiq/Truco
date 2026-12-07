@@ -42,7 +42,7 @@ public class OneVsOneCreateRoomPanel : MonoBehaviour
         SetPillLabel(_isPublicToggle, TrucoTextosClient.Publica);
         SetPillLabel(_isPrivateToggle, TrucoTextosClient.Privada);
         SetPillLabel(_withFlorToggle, TrucoTextosClient.ConFlor);
-        SetPillLabel(_target30Toggle, "30 puntos");
+        SetPillLabel(_target30Toggle, "30 Puntos");
         SetFlorSegmentLabels();
         SetButtonLabel(_confirm, TrucoTextosClient.CrearSala);
         SetButtonLabel(_cancel, TrucoTextosClient.Volver);
@@ -107,6 +107,14 @@ public class OneVsOneCreateRoomPanel : MonoBehaviour
         RefreshPrizePreview();
     }
 
+    /// <summary>Re-read the SuperAdmin commission (public config) so the preview matches what the server will store.</summary>
+    async void RefreshCommissionFromServer()
+    {
+        try { await TrucoRemoteApiConfiguration.RefreshAsync(); }
+        catch (System.Exception ex) { TrucoDebugLog.Warn(TrucoDebugLog.Category.Api, "Commission refresh: " + ex.GetType().Name); }
+        if (this != null && isActiveAndEnabled) RefreshPrizePreview();
+    }
+
     void RefreshPrizePreview()
     {
         if (_prizePreview == null) return;
@@ -160,6 +168,7 @@ public class OneVsOneCreateRoomPanel : MonoBehaviour
             _nameField.text = prefix + (ApiController.GetSessionUser?.Data?.username ?? fallback);
         }
         if (_passwordField != null) _passwordField.text = string.Empty;
+        RefreshAccessPills();
         SyncPasswordGroup();
         SelectFeeToggle(5);
 
@@ -167,16 +176,10 @@ public class OneVsOneCreateRoomPanel : MonoBehaviour
         {
             _isPublicToggle.onValueChanged.RemoveAllListeners();
             _isPrivateToggle.onValueChanged.RemoveAllListeners();
-            _isPublicToggle.onValueChanged.AddListener(v =>
-            {
-                if (v) _isPrivateToggle.SetIsOnWithoutNotify(false);
-                SyncPasswordGroup();
-            });
-            _isPrivateToggle.onValueChanged.AddListener(v =>
-            {
-                if (v) _isPublicToggle.SetIsOnWithoutNotify(false);
-                SyncPasswordGroup();
-            });
+            // Open() replaces the builder's exclusive-pair listeners, so the pill colours
+            // must be refreshed here too (otherwise "Privada" never turns green).
+            _isPublicToggle.onValueChanged.AddListener(v => SelectAccess(v));
+            _isPrivateToggle.onValueChanged.AddListener(v => SelectAccess(!v));
         }
         else if (_isPublicToggle != null)
         {
@@ -186,6 +189,7 @@ public class OneVsOneCreateRoomPanel : MonoBehaviour
 
         if (!_feeTogglesWired) { _feeTogglesWired = true; WireFeeTogglesForExclusive(); }
         RefreshLocalizedLabels();
+        RefreshCommissionFromServer();
 
         if (_confirm != null)
         {
@@ -229,6 +233,21 @@ public class OneVsOneCreateRoomPanel : MonoBehaviour
     public void SetConfirmInteractable(bool interactable)
     {
         if (_confirm != null) _confirm.interactable = interactable;
+    }
+
+    void SelectAccess(bool isPublic)
+    {
+        if (_isPublicToggle == null || _isPrivateToggle == null) return;
+        _isPublicToggle.SetIsOnWithoutNotify(isPublic);
+        _isPrivateToggle.SetIsOnWithoutNotify(!isPublic);
+        RefreshAccessPills();
+        SyncPasswordGroup();
+    }
+
+    void RefreshAccessPills()
+    {
+        if (_isPublicToggle != null) TrucoFormUiPolish.RefreshPillVisual(_isPublicToggle, _isPublicToggle.isOn);
+        if (_isPrivateToggle != null) TrucoFormUiPolish.RefreshPillVisual(_isPrivateToggle, _isPrivateToggle.isOn);
     }
 
     void SyncPasswordGroup()

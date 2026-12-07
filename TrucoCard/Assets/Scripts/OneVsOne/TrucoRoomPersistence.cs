@@ -61,6 +61,7 @@ public static class TrucoRoomPersistence
             OneVsOneMatchSession.SetHostContext(match._id, room, fee, flor, target);
         else
             OneVsOneMatchSession.SetGuestContext(match._id, room, fee, flor, target);
+        OneVsOneMatchSession.SetServerPrize(match._id, match.prize);
     }
 
     public static void Clear()

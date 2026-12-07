@@ -14,7 +14,7 @@ public static class TrucoQaWindowsBuild
     public const string OutputDir = @"D:\TrucoQA\Win2";
     public const string ExePath = OutputDir + @"\Truco.exe";
 
-    public const string ReleaseVersion = "1.2.0";
+    public const string ReleaseVersion = "1.2.1";
 
     /// <summary>Client APK for the next 4-player test, then the Windows QA client. Result in Builds/nightly-result.txt.</summary>
     [MenuItem("Truco/QA/Build Release APK")]
@@ -29,7 +29,7 @@ public static class TrucoQaWindowsBuild
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
                 EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
             PlayerSettings.bundleVersion = ReleaseVersion;
-            PlayerSettings.Android.bundleVersionCode = Mathf.Max(PlayerSettings.Android.bundleVersionCode, 120);
+            PlayerSettings.Android.bundleVersionCode = Mathf.Max(PlayerSettings.Android.bundleVersionCode, 121);
             AssetDatabase.SaveAssets();
             string apk = Path.Combine(directory, "Truco-" + ReleaseVersion + ".apk");
             var android = BuildPipeline.BuildPlayer(new BuildPlayerOptions

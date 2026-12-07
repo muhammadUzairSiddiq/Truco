@@ -761,6 +761,7 @@ public class OneVsOneRoomListController : MonoBehaviour
         if (!reg) AppManager.Instance.DisplayNotification(TrucoTextosClient.PhotonSyncWarning);
         OneVsOneMatchSession.SetHostContext(created._id, photon, storedStake > 0 ? storedStake : fee,
             withFlor, targetScore);
+        OneVsOneMatchSession.SetServerPrize(created._id, created.prize);
         TrucoActiveHostMatchStore.Remember(created._id, storedStake > 0 ? storedStake : fee);
         // Entry deducted for a room nobody has joined yet — owed back until the match actually starts.
         TrucoPendingRefundStore.Remember(created._id, storedStake > 0 ? storedStake : fee);
@@ -1041,6 +1042,7 @@ public class OneVsOneRoomListController : MonoBehaviour
         _skipNextOnEnableRefresh = true;
         Open(refreshOnOpen: false);
         OneVsOneMatchSession.SetGuestContext(id, photon, fee, withFlor, result.targetScore);
+        OneVsOneMatchSession.SetServerPrize(id, result.prize > 0 ? result.prize : hint.prize);
         TrucoPendingRefundStore.Remember(id, fee);
         TrucoRoomPersistence.SavePendingLobby(photon, id, fee, withFlor, isHost: false,
             targetScore: result.targetScore);

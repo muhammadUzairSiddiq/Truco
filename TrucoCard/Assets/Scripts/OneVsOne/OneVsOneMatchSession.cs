@@ -39,7 +39,7 @@ public static class OneVsOneMatchSession
     public static void SetHostContext(string matchId, string photonName, int entryFee, bool withFlor = true,
         int targetScore = TrucoMatchRules.DefaultTargetScore)
     {
-        if (matchId != CurrentMatchId) _authenticatedParticipants = Array.Empty<string>();
+        if (matchId != CurrentMatchId) { _authenticatedParticipants = Array.Empty<string>(); ServerPrize = 0; }
         CurrentMatchId = matchId;
         PhotonRoomName = photonName;
         IsHost = true;
@@ -53,7 +53,7 @@ public static class OneVsOneMatchSession
     public static void SetGuestContext(string matchId, string photonName, int entryFee, bool withFlor = true,
         int targetScore = TrucoMatchRules.DefaultTargetScore)
     {
-        if (matchId != CurrentMatchId) _authenticatedParticipants = Array.Empty<string>();
+        if (matchId != CurrentMatchId) { _authenticatedParticipants = Array.Empty<string>(); ServerPrize = 0; }
         CurrentMatchId = matchId;
         PhotonRoomName = photonName;
         IsHost = false;
@@ -62,6 +62,15 @@ public static class OneVsOneMatchSession
         TargetScore = TrucoMatchRules.NormalizeTargetScore(targetScore);
         TrucoDebugLog.Log(TrucoDebugLog.Category.OneVsOne,
             "Guest context: match=" + matchId + " room=" + photonName + " flor=" + withFlor);
+    }
+
+    /// <summary>Prize the server stored for the current room (0 = unknown). Shown on the win screen.</summary>
+    public static int ServerPrize { get; private set; }
+
+    public static void SetServerPrize(string matchId, int prize)
+    {
+        if (string.IsNullOrEmpty(matchId) || matchId != CurrentMatchId) return;
+        ServerPrize = Mathf.Max(0, prize);
     }
 
     public static void SetWithFlor(bool withFlor) => WithFlor = withFlor;
@@ -83,6 +92,7 @@ public static class OneVsOneMatchSession
         PhotonRoomName = null;
         IsHost = false;
         EntryFee = 0;
+        ServerPrize = 0;
         WithFlor = true;
         TargetScore = TrucoMatchRules.DefaultTargetScore;
         GameStarted = false;
@@ -105,7 +115,7 @@ public static class OneVsOneMatchSession
     }
 }
 
-/// <summary>Private room password (API field <c>password</c>): server requires min length (6+). Host cache for list display.</summary>
+/// <summary>Private room password (API field <c>password</c>): agreed rule is 4–48 chars (backend must accept 4+). Host cache for list display.</summary>
 public static class OneVsOnePrivateRoomCode
 {
     public const int MinPasswordLength = 4;

@@ -1065,9 +1065,81 @@ public static class Truco1v1SceneUiWiring
         br.anchorMin = new Vector2(0f, 0.5f);
         br.anchorMax = new Vector2(0f, 0.5f);
         br.pivot = new Vector2(0.5f, 0.5f);
-        br.anchoredPosition = new Vector2(80f, 0f);
-        br.sizeDelta = new Vector2(112f, 112f);
         back.SetAsLastSibling();
+        StyleHeaderBackButton(br);
+    }
+
+    static Sprite _circleSprite;
+    static Sprite CircleSprite
+    {
+        get
+        {
+            if (_circleSprite != null) return _circleSprite;
+            const int size = 128; const float r = size * .5f;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "TrucoBackCircle", filterMode = FilterMode.Bilinear };
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + .5f, y + .5f), new Vector2(r, r));
+                tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(r - d)));
+            }
+            tex.Apply();
+            _circleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * .5f, 100);
+            return _circleSprite;
+        }
+    }
+
+    /// <summary>Round wood badge with gold ring + the original gold chevron, kept fully inside the wooden header
+    /// (the bare chevron used to overflow the header edge). Idempotent.</summary>
+    public static void StyleHeaderBackButton(RectTransform back)
+    {
+        if (back == null) return;
+        back.anchorMin = new Vector2(0f, 0.5f);
+        back.anchorMax = new Vector2(0f, 0.5f);
+        back.pivot = new Vector2(0.5f, 0.5f);
+        back.anchoredPosition = new Vector2(88f, 0f);
+        back.sizeDelta = new Vector2(118f, 118f);
+        back.localScale = Vector3.one;
+        if (back.Find("BackBadge") != null) return;
+
+        var hit = back.GetComponent<Image>();
+        Sprite chevron = hit != null ? hit.sprite : null;
+        if (hit != null) { hit.sprite = CircleSprite; hit.type = Image.Type.Simple; hit.preserveAspect = true; hit.color = new Color(0, 0, 0, 0); hit.raycastTarget = true; }
+
+        var ring = new GameObject("BackBadge", typeof(RectTransform), typeof(Image));
+        ring.transform.SetParent(back, false);
+        { var rrt = ring.GetComponent<RectTransform>(); rrt.anchorMin = Vector2.zero; rrt.anchorMax = Vector2.one; rrt.offsetMin = rrt.offsetMax = Vector2.zero; }
+        var ringImg = ring.GetComponent<Image>();
+        ringImg.sprite = CircleSprite; ringImg.color = TrucoMenuTheme.Gold; ringImg.raycastTarget = false;
+        var ringShadow = ring.AddComponent<Shadow>();
+        ringShadow.effectColor = new Color(0, 0, 0, .45f); ringShadow.effectDistance = new Vector2(0, -5);
+
+        var inner = new GameObject("Inner", typeof(RectTransform), typeof(Image));
+        inner.transform.SetParent(ring.transform, false);
+        var irt = inner.GetComponent<RectTransform>();
+        irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
+        irt.offsetMin = new Vector2(7, 7); irt.offsetMax = new Vector2(-7, -7);
+        var innerImg = inner.GetComponent<Image>();
+        innerImg.sprite = CircleSprite; innerImg.color = TrucoMenuTheme.DeepBrown; innerImg.raycastTarget = false;
+
+        var arrow = new GameObject("Chevron", typeof(RectTransform), typeof(Image));
+        arrow.transform.SetParent(ring.transform, false);
+        var art = arrow.GetComponent<RectTransform>();
+        art.anchorMin = new Vector2(.22f, .20f); art.anchorMax = new Vector2(.72f, .80f);
+        art.offsetMin = art.offsetMax = Vector2.zero;
+        var arrowImg = arrow.GetComponent<Image>();
+        arrowImg.raycastTarget = false; arrowImg.preserveAspect = true;
+        if (chevron != null) arrowImg.sprite = chevron;
+        else arrowImg.color = TrucoMenuTheme.Gold;
+
+        var btn = back.GetComponent<Button>();
+        if (btn != null)
+        {
+            btn.targetGraphic = innerImg;
+            btn.transition = Selectable.Transition.ColorTint;
+            var c = btn.colors; c.normalColor = Color.white; c.highlightedColor = new Color(1.15f, 1.1f, 1.05f);
+            c.pressedColor = new Color(.7f, .7f, .7f); btn.colors = c;
+            if (btn.GetComponent<TrucoButtonFeedback>() == null) btn.gameObject.AddComponent<TrucoButtonFeedback>();
+        }
     }
 
     public static void PolishRoomListShell(GameObject roomList, ScrollRect scroll)
@@ -1086,6 +1158,7 @@ public static class Truco1v1SceneUiWiring
         {
             foreach (var text in header.GetComponentsInChildren<TextMeshProUGUI>(true))
                 if (text.GetComponentInParent<Button>() == null) text.text = "MESAS 1 VS 1";
+            if (FindDeep(header, "Back Button") is RectTransform listBack) StyleHeaderBackButton(listBack);
         }
         var scrollRect = (RectTransform)scroll.transform;
         scrollRect.anchorMin = Vector2.zero; scrollRect.anchorMax = Vector2.one;
