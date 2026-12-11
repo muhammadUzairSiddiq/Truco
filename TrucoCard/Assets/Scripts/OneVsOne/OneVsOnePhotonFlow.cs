@@ -370,8 +370,16 @@ public class OneVsOnePhotonFlow : MonoBehaviourPunCallbacks
         if (others >= 2) return;
         string matchId = OneVsOneMatchSession.CurrentMatchId;
         TrucoRulesScenarioLog.Backend("PreGame opponent left → CancelLobbyMatch", "match=" + matchId);
-        _ = OneVsOneMatchLifecycle.CancelLobbyMatchAsync(matchId);
-        AppManager.Instance?.DisplayNotification(TrucoTextosClient.SalaEliminada);
+        _ = CancelAndReportRefundAsync(matchId);
+    }
+
+    /// <summary>The "refunded" message is shown only after the server confirmed the refund.</summary>
+    static async System.Threading.Tasks.Task CancelAndReportRefundAsync(string matchId)
+    {
+        bool refunded = await OneVsOneMatchLifecycle.CancelLobbyMatchAsync(matchId);
+        AppManager.Instance?.DisplayNotification(refunded
+            ? TrucoTextosClient.SalaEliminada
+            : TrucoLocalization.T(TrucoLocalization.Key.SalaEliminadaReembolsoEnCurso));
     }
 
     public override void OnConnectedToMaster()

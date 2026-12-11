@@ -31,11 +31,20 @@ public static class TrucoServerAcknowledgement
         var root = Parse(json);
         if (root == null || Rejected(root)) return false;
         var receipt = root["data"] as JObject ?? root;
-        if (Rejected(receipt)) return false;
-        if (receipt["matchId"]?.Type != JTokenType.String || string.IsNullOrWhiteSpace(matchId)
-            || receipt["matchId"].Value<string>() != matchId) return false;
-        return True(receipt["refunded"]) || True(receipt["alreadyRefunded"])
-            || (string)receipt["status"] == "refunded";
+        if (Rejected(receipt) || string.IsNullOrWhiteSpace(matchId)) return false;
+        // A receipt that names another match is never ours.
+        if (receipt["matchId"] != null && (receipt["matchId"].Type != JTokenType.String
+            || receipt["matchId"].Value<string>() != matchId)) return false;
+        bool namesThisMatch = receipt["matchId"]?.Type == JTokenType.String;
+        if (namesThisMatch && (True(receipt["refunded"]) || True(receipt["alreadyRefunded"])
+            || (string)receipt["status"] == "refunded" || (string)receipt["status"] == "already_refunded"))
+            return true;
+        // Live contract (POST /matches/{id}/cancel-lobby-refund is synchronous): HTTP 200 with
+        // success=true, data.amount and data.wallet.available means the refund is already credited.
+        return Accepted(json)
+            && receipt["amount"] != null && (receipt["amount"].Type == JTokenType.Integer || receipt["amount"].Type == JTokenType.Float)
+            && receipt["wallet"] is JObject wallet
+            && wallet["available"] != null && (wallet["available"].Type == JTokenType.Integer || wallet["available"].Type == JTokenType.Float);
     }
 
     public static bool PrizePaid(string json)

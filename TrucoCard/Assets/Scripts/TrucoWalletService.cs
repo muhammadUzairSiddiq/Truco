@@ -12,10 +12,15 @@ public static class TrucoWalletService
         public int minimumBuy, minimumSell, maximumAmount;
         public int[] buyPresets, sellPresets;
         public bool identificationRequired;
+        /// <summary>Official payment details set by the SuperAdmin (GET /wallet/snapshot → configuration.paymentInstructions).</summary>
+        public PaymentInstructions paymentInstructions;
     }
+    [Serializable] public sealed class PaymentInstructions { public string bank, alias, holder, whatsapp, paymentNotes; }
     [Serializable] public sealed class Request
     {
-        public string id, type, status, createdAt, bank, alias, holder, whatsapp, receiptUrl;
+        // For a purchase, bank/alias/holder/whatsapp/paymentNotes are the OFFICIAL payment details.
+        // For a sale, they are the player's own payout details.
+        public string id, type, status, statusGroup, createdAt, bank, alias, holder, whatsapp, paymentNotes, receiptUrl;
         public int amount;
         public List<Stage> history = new List<Stage>();
     }
@@ -107,7 +112,8 @@ public static class TrucoWalletService
             return values.ToArray();
         }
         var config = new Configuration { minimumBuy = minimumBuy, minimumSell = minimumSell, maximumAmount = maximum,
-            identificationRequired = configuration["identificationRequired"].Value<bool>(), buyPresets = Presets("buyPresets", minimumBuy), sellPresets = Presets("sellPresets", minimumSell) };
+            identificationRequired = configuration["identificationRequired"].Value<bool>(), buyPresets = Presets("buyPresets", minimumBuy), sellPresets = Presets("sellPresets", minimumSell),
+            paymentInstructions = (configuration["paymentInstructions"] as JObject)?.ToObject<PaymentInstructions>() };
         if (data["requests"] is not JArray requests) throw new InvalidOperationException("El servidor no devolvió el historial de solicitudes.");
         var result = new Snapshot { available = available, held = held, configuration = config };
         foreach (var request in requests) result.requests.Add(RequestData(request as JObject));
@@ -128,13 +134,48 @@ public static class TrucoWalletService
         if (string.IsNullOrWhiteSpace(id)) throw new InvalidOperationException("Falta el identificador de la solicitud.");
         return ParseRequest(await HttpApiClient.GetAsync(Route("WalletRequestStatus", Uri.EscapeDataString(id))), id);
     }
+    /// <summary>"Compra" / "Venta" label for a request.</summary>
+    public static string OperationLabel(Request request) =>
+        request?.type == "buy" ? "Compra" : request?.type == "sell" ? "Venta" : "Solicitud";
+
+    /// <summary>Server display group (pending, under_review, approved, rejected, paid) wins over the raw status.</summary>
+    public static string StatusLabel(Request request)
+    {
+        switch (request?.statusGroup)
+        {
+            case "pending": return "Pendiente";
+            case "under_review": return "En revisión";
+            case "approved": return "Aprobada";
+            case "rejected": return "Rechazada";
+            case "paid": return request.type == "buy" ? "Acreditada" : "Pagada";
+        }
+        return StatusLabel(request?.status);
+    }
+
+    public static string FormatDate(string createdAt) =>
+        DateTimeOffset.TryParse(createdAt, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind, out var time)
+            ? time.ToLocalTime().ToString("dd/MM/yyyy · HH:mm") : createdAt ?? "Sin fecha";
+
+    /// <summary>Digits-only WhatsApp number for https://wa.me links (country code included), or null.</summary>
+    public static string WhatsAppDigits(string phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return null;
+        var digits = new System.Text.StringBuilder();
+        foreach (char c in phone) if (c >= '0' && c <= '9') digits.Append(c);
+        string value = digits.ToString();
+        if (value.StartsWith("00")) value = value.Substring(2);
+        return value.Length >= 8 && value.Length <= 15 ? value : null;
+    }
+
     public static string StatusLabel(string status)
     {
         switch (status)
         {
             case "created": case "requested": return "Solicitada";
             case "receipt_sent": return "Comprobante enviado";
-            case "verification": case "pending": return "En revisión";
+            case "under_review": case "in_review": case "reviewing": return "En revisión";
+            case "verification": case "pending": return "Pendiente";
             case "approved": return "Aprobada";
             case "paid": return "Pagada";
             case "credited": return "Acreditada";

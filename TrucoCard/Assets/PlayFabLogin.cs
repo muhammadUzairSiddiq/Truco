@@ -27,6 +27,32 @@ public class PlayFabLogin : MonoBehaviour
         TrucoLocalization.EnsureSpanishDefaultUnlessUserPicked();
         TrucoLoginScreenUiPolish.Apply();
         ApplySavedCredentialsToLoginFields();
+        AttachPasswordRecovery();
+    }
+
+    TrucoPasswordRecoveryFlow _recoveryFlow;
+
+    void AttachPasswordRecovery()
+    {
+        TrucoPasswordRecoveryFlow.ConfigureEmailField(loginEmailField);
+        TrucoPasswordRecoveryFlow.ConfigureEmailField(registerEmailField);
+        // The scene button had no onClick binding, so the request was never sent (client: "no email arrives").
+        if (sendForgotEmailBtn != null)
+        {
+            sendForgotEmailBtn.onClick.RemoveListener(ForgotPassword);
+            sendForgotEmailBtn.onClick.AddListener(ForgotPassword);
+        }
+        _recoveryFlow = TrucoPasswordRecoveryFlow.Attach(forgotPasswordPanel, forgotLoginEmailField, sendForgotEmailBtn,
+            email =>
+            {
+                // The server logs out old sessions after a reset: send the player back to login.
+                LoginCredentialsStore.Save(email, string.Empty);
+                if (forgotLoginEmailField != null) forgotLoginEmailField.text = string.Empty;
+                if (loginEmailField != null) loginEmailField.text = email;
+                if (loginPasswordField != null) loginPasswordField.text = string.Empty;
+                if (registerPanel != null) registerPanel.SetActive(false);
+                if (loginPanel != null) loginPanel.SetActive(true);
+            });
     }
 
     void ApplySavedCredentialsToLoginFields()
@@ -83,53 +109,22 @@ public class PlayFabLogin : MonoBehaviour
         });
     }
 
-    public async void ForgotPassword()
+    /// <summary>Wired to SendForgotEmailBtn ("ENVIAR CÓDIGO"): asks the server for a 6-digit recovery code.</summary>
+    public void ForgotPassword()
     {
-        if (string.IsNullOrEmpty(forgotLoginEmailField.text) || !forgotLoginEmailField.text.Contains("@") || !forgotLoginEmailField.text.Contains(".com"))
-        {
-            AppManager.Instance.DisplayNotification("Correo inválido.");
-            return;
-        }
-        var request = new SendAccountRecoveryEmailRequest
-        {
-            Email = forgotLoginEmailField.text.Trim(),
-
-        };
-
-        AppManager.Instance.DisplayLoadingUI("Enviando correo de recuperación…");
-
-        sendForgotEmailBtn.interactable = false;
-
-        bool requestSent = await ApiController.ForgotPassword(forgotLoginEmailField.text.Trim(),
-            () =>
-            {
-                sendForgotEmailBtn.interactable = true;
-                forgotLoginEmailField.text = string.Empty;
-                forgotPasswordPanel.SetActive(false);
-
-                AppManager.Instance.DisplayNotification("Correo de recuperación enviado. Revisá tu bandeja.");
-
-            },
-            (ERR) =>
-            {
-                sendForgotEmailBtn.interactable = true;
-                AppManager.Instance.DisplayNotification("No se pudo enviar el correo: " + ERR);
-            });
+        if (_recoveryFlow == null) AttachPasswordRecovery();
+        _recoveryFlow?.RequestCode();
     }
 
     private bool ValidEmailPassword(string email, string password)
     {
-        bool result = true;
-        
-        if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password) 
-                                        || !email.Contains("@")
-                                        || !email.Contains(".com"))
+        // Accept any valid domain (.com, .com.py, .net …), not only ".com".
+        if (string.IsNullOrEmpty(password) || !TrucoPasswordRecoveryFlow.LooksLikeEmail((email ?? "").Trim()))
         {
-            Debug.LogError("Email and password fields cannot be empty.");
-            result = false;
+            Debug.LogWarning("Email and password fields cannot be empty.");
+            return false;
         }
-
-        return result;
+        return true;
     }
 
     public async void Register()

@@ -540,9 +540,31 @@ public class OneVsOneRoomListController : MonoBehaviour
 
     void ShowRoomDeletionResult(string matchId)
     {
-        AppManager.Instance.DisplayNotification(TrucoPendingRefundStore.IsPending(matchId)
-            ? "Sala eliminada. El reembolso está pendiente de confirmación."
-            : TrucoTextosClient.SalaEliminada);
+        if (!TrucoPendingRefundStore.IsPending(matchId))
+        {
+            // Shown only after the server confirmed the refund (cancel-lobby-refund 200).
+            AppManager.Instance.DisplayNotification(TrucoTextosClient.SalaEliminada);
+            return;
+        }
+        AppManager.Instance.DisplayNotification(TrucoLocalization.T(TrucoLocalization.Key.SalaEliminadaReembolsoEnCurso));
+        _ = ConfirmPendingRoomRefundAsync(matchId);
+    }
+
+    /// <summary>Keeps asking the server for the refund receipt; replaces the "processing" message once it is confirmed.</summary>
+    static async System.Threading.Tasks.Task ConfirmPendingRoomRefundAsync(string matchId)
+    {
+        for (int attempt = 0; attempt < 8 && TrucoPendingRefundStore.IsPending(matchId); attempt++)
+        {
+            await System.Threading.Tasks.Task.Delay(attempt == 0 ? 3000 : 6000);
+            if (!TrucoPendingRefundStore.IsPending(matchId)) break;
+            try { await ApiController.CancelPreGameMatch1v1(matchId); }
+            catch (System.Exception ex) { TrucoDebugLog.Warn(TrucoDebugLog.Category.Lobby, "Refund confirm retry failed: " + ex.Message); }
+        }
+        if (!TrucoPendingRefundStore.IsPending(matchId))
+        {
+            TrucoWalletHudRefresh.Apply();
+            AppManager.Instance?.DisplayNotification(TrucoTextosClient.SalaEliminada);
+        }
     }
 
     void ClearLocalHostingState()

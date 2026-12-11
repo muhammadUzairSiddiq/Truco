@@ -3,10 +3,22 @@ using System;
 /// <summary>Maps raw API/Photon errors to short player-facing copy (no stack/server jargon).</summary>
 public static class TrucoUserFacingErrors
 {
+    /// <summary>Server code for a frozen wallet (create, join and auto-join return 403 WALLET_FROZEN).</summary>
+    public const string WalletFrozenCode = "WALLET_FROZEN";
+
+    /// <summary>Localized frozen-wallet text (client copy), never the server English message.</summary>
+    public static string WalletFrozen => TrucoLocalization.T(TrucoLocalization.Key.BilleteraBloqueada);
+
+    public static bool IsWalletFrozen(string raw) => !string.IsNullOrEmpty(raw)
+        && (raw.IndexOf(WalletFrozenCode, StringComparison.OrdinalIgnoreCase) >= 0
+            || raw.IndexOf("wallet is frozen", StringComparison.OrdinalIgnoreCase) >= 0
+            || raw.IndexOf("wallet frozen", StringComparison.OrdinalIgnoreCase) >= 0);
+
     /// <summary>Create-room failures — never shows "Contraseña incorrecta".</summary>
     public static string ForCreateRoom(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return TrucoTextosClient.ErrorCrearSala;
+        if (IsWalletFrozen(raw)) return WalletFrozen;
         string m = raw.ToLowerInvariant();
 
         if (m.Contains("participant") || m.Contains("unauthorized") || m.Contains("forbidden")
@@ -46,6 +58,7 @@ public static class TrucoUserFacingErrors
     public static string ForJoinRoom(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return TrucoTextosClient.ErrorUnirse;
+        if (IsWalletFrozen(raw)) return WalletFrozen;
         string m = raw.ToLowerInvariant();
 
         if (m.Contains("participant") || m.Contains("unauthorized") || m.Contains("forbidden")
@@ -80,6 +93,7 @@ public static class TrucoUserFacingErrors
     public static string ForApiOrPhoton(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return TrucoTextosClient.ErrorGenerico;
+        if (IsWalletFrozen(raw)) return WalletFrozen;
         string m = raw.ToLowerInvariant();
 
         // Auth / participant failures are not "missing prize" — never imply the player won.

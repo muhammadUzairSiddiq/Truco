@@ -89,7 +89,7 @@ public sealed class TrucoWalletScreen : MonoBehaviour
                 System.Globalization.DateTimeStyles.RoundtripKind, out var time)
                 ? time.ToLocalTime().ToString("dd/MM · HH:mm") : request.createdAt ?? "Sin hora confirmada";
             var row = TrucoClubUI.Button(_body,
-                $"{operation}: {request.amount} · {TrucoWalletService.StatusLabel(request.status)}\n{at}",
+                $"{operation}: {request.amount} · {TrucoWalletService.StatusLabel(request)}\n{at}",
                 () => Details(request), new Vector2(0, .22f - i * .08f), new Vector2(1, .30f - i * .08f), true);
             row.name = "RecentRequest_" + request.id;
         }
@@ -148,7 +148,11 @@ public sealed class TrucoWalletScreen : MonoBehaviour
     {
         if (_busy) return;
         Clear("HISTORIAL");
-        var requests = _snapshot?.requests;
+        // Newest first; every row says Compra or Venta with amount, status and date.
+        var requests = _snapshot?.requests?.Where(request => request != null)
+            .OrderByDescending(request => DateTimeOffset.TryParse(request.createdAt, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var time) ? time.UtcDateTime.Ticks : long.MinValue)
+            .ToList();
         if (requests == null || requests.Count == 0) { TrucoClubUI.Text(_body, "No hay solicitudes para mostrar.", 30, TrucoClubUI.Muted, new Vector2(0, .4f), new Vector2(1, .7f)); return; }
         var scroll = TrucoClubUI.Panel("History", _body, Color.clear, Vector2.zero, Vector2.one).gameObject.AddComponent<UnityEngine.UI.ScrollRect>();
         var viewport = TrucoClubUI.Rect("Viewport", scroll.transform, Vector2.zero, Vector2.one); viewport.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
@@ -157,7 +161,15 @@ public sealed class TrucoWalletScreen : MonoBehaviour
         for (int i = 0; i < requests.Count; i++)
         {
             var r = requests[i]; if (r == null) continue;
-            var button = TrucoClubUI.Button(content, $"{r.amount} TRUCOINS  ·  {TrucoWalletService.StatusLabel(r.status)}\n{r.id}  ·  {r.createdAt}", () => Details(r), Vector2.zero, Vector2.one, true);
+            string operation = TrucoWalletService.OperationLabel(r).ToUpperInvariant();
+            var button = TrucoClubUI.Button(content,
+                $"{operation}  ·  {r.amount} TRUCOINS  ·  {TrucoWalletService.StatusLabel(r)}\n{TrucoWalletService.FormatDate(r.createdAt)}",
+                () => Details(r), Vector2.zero, Vector2.one, true);
+            if (r.type == "buy" || r.type == "sell")
+            {
+                var tag = button.GetComponent<UnityEngine.UI.Image>();
+                if (tag != null) tag.color = r.type == "buy" ? new Color32(46, 96, 70, 255) : new Color32(120, 74, 40, 255);
+            }
             var rt = (RectTransform)button.transform; rt.anchorMin = new Vector2(0, 1); rt.anchorMax = new Vector2(1, 1); rt.pivot = new Vector2(.5f, 1); rt.sizeDelta = new Vector2(-16, 116); rt.anchoredPosition = new Vector2(0, -i * 130);
         }
     }
@@ -165,19 +177,44 @@ public sealed class TrucoWalletScreen : MonoBehaviour
     {
         Clear(request.type == "sell" ? "ESTADO DE VENTA" : "ESTADO DE COMPRA");
         _notice.text = request.id;
-        TrucoClubUI.Text(_body, request.amount + " TRUCOINS\n" + TrucoWalletService.StatusLabel(request.status), 42, TrucoClubUI.Gold, new Vector2(0, .76f), Vector2.one, true);
+        TrucoClubUI.Text(_body, TrucoWalletService.OperationLabel(request).ToUpperInvariant() + " · " + request.amount + " TRUCOINS\n"
+            + TrucoWalletService.StatusLabel(request), 42, TrucoClubUI.Gold, new Vector2(0, .76f), Vector2.one, true);
         bool sale = request.type == "sell";
+        // Purchase: official details from the request, falling back to the SuperAdmin's configured instructions.
+        var official = _snapshot?.configuration?.paymentInstructions;
+        string bank = !sale && string.IsNullOrWhiteSpace(request.bank) ? official?.bank : request.bank;
+        string alias = !sale && string.IsNullOrWhiteSpace(request.alias) ? official?.alias : request.alias;
+        string holder = !sale && string.IsNullOrWhiteSpace(request.holder) ? official?.holder : request.holder;
+        string whatsapp = !sale && string.IsNullOrWhiteSpace(request.whatsapp) ? official?.whatsapp : request.whatsapp;
+        string notes = !sale && string.IsNullOrWhiteSpace(request.paymentNotes) ? official?.paymentNotes : request.paymentNotes;
+        string Show(string value) => string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
         if (sale) TrucoClubUI.Text(_body, "Retenido total de la billetera: " + (_snapshot != null ? _snapshot.held.ToString() : "—") + " Trucoins", 25,
             TrucoClubUI.Muted, new Vector2(0, .69f), new Vector2(1, .77f));
-        TrucoClubUI.Text(_body, $"Banco: {request.bank ?? "—"}\nAlias / cuenta: {request.alias ?? "—"}\nTitular: {request.holder ?? "—"}\nWhatsApp: {request.whatsapp ?? "—"}", 27, TrucoClubUI.Cream, new Vector2(0, .48f), new Vector2(1, sale ? .69f : .75f));
-        TrucoClubUI.Button(_body, "COPIAR ALIAS", () => { if (!string.IsNullOrEmpty(request.alias)) { GUIUtility.systemCopyBuffer = request.alias; _notice.text = "Alias copiado"; } }, new Vector2(0, .38f), new Vector2(1, .47f), true);
-        var receipt = TrucoClubUI.Button(_body, "ENVIAR COMPROBANTE", () =>
+        string heading = sale ? "TUS DATOS DE COBRO" : "DATOS PARA TRANSFERIR";
+        string detailText = $"<b>{heading}</b>\nBanco: {Show(bank)}\nAlias / cuenta: {Show(alias)}\nTitular: {Show(holder)}\nWhatsApp: {Show(whatsapp)}";
+        if (!sale && !string.IsNullOrWhiteSpace(notes)) detailText += "\n<size=80%>" + notes.Trim() + "</size>";
+        if (sale) detailText += "\n<size=80%>El administrador te paga a esta cuenta. No tenés que enviar comprobante.</size>";
+        TrucoClubUI.Text(_body, detailText, 27, TrucoClubUI.Cream, new Vector2(0, .48f), new Vector2(1, sale ? .69f : .75f));
+        if (!sale)
         {
-            if (Uri.TryCreate(request.receiptUrl, UriKind.Absolute, out var uri) && uri.Scheme == "https") Application.OpenURL(uri.AbsoluteUri);
-        }, new Vector2(0, .28f), new Vector2(1, .37f));
-        receipt.interactable = request.type == "buy" && Uri.TryCreate(request.receiptUrl, UriKind.Absolute, out var link) && link.Scheme == "https";
-        string stages = ""; if (request.history != null) foreach (var stage in request.history) if (stage != null) stages += TrucoWalletService.StatusLabel(stage.status) + " · " + stage.at + "\n";
-        TrucoClubUI.Text(_body, stages, 22, TrucoClubUI.Muted, new Vector2(0, .1f), new Vector2(1, .27f));
+            TrucoClubUI.Button(_body, "COPIAR ALIAS", () => { if (!string.IsNullOrWhiteSpace(alias)) { GUIUtility.systemCopyBuffer = alias.Trim(); _notice.text = "Alias copiado"; } }, new Vector2(0, .38f), new Vector2(1, .47f), true);
+            // "ENVIAR COMPROBANTE" (purchases only): opens the official WhatsApp set in the Admin Panel,
+            // with a message that names this purchase request.
+            string phone = TrucoWalletService.WhatsAppDigits(whatsapp);
+            var receipt = TrucoClubUI.Button(_body, "ENVIAR COMPROBANTE", () =>
+            {
+                if (phone == null) { _notice.text = "El WhatsApp oficial todavía no está configurado. Consultá con soporte."; return; }
+                string player = ApiController.GetSessionUser?.Data?.username;
+                string message = $"Hola, envío el comprobante de pago de mi compra de {request.amount} Trucoins.\n"
+                    + $"Solicitud: {request.id}\n" + (string.IsNullOrWhiteSpace(player) ? "" : $"Usuario: {player}\n")
+                    + $"Fecha: {TrucoWalletService.FormatDate(request.createdAt)}";
+                Application.OpenURL("https://wa.me/" + phone + "?text=" + Uri.EscapeDataString(message));
+                _notice.text = "Abriendo WhatsApp… Adjuntá la foto o el PDF del comprobante.";
+            }, new Vector2(0, .28f), new Vector2(1, .37f));
+            receipt.interactable = phone != null;
+        }
+        string stages = ""; if (request.history != null) foreach (var stage in request.history) if (stage != null) stages += TrucoWalletService.StatusLabel(stage.status) + " · " + TrucoWalletService.FormatDate(stage.at) + "\n";
+        TrucoClubUI.Text(_body, stages, 22, TrucoClubUI.Muted, new Vector2(0, .1f), new Vector2(1, sale ? .47f : .27f));
         TrucoClubUI.Button(_body, "CONSULTAR ESTADO", async () =>
         {
             if (_busy) return; _busy = true; int generation = _generation;

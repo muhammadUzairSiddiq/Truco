@@ -231,7 +231,9 @@ public static class TrucoLocalization
             case Key.LogUnidoSala: return "Te uniste a una sala. Esperando inicio…";
             case Key.LogSalasActualizadas: return "Lista de salas actualizada ({0} disponibles).";
             case Key.EliminarSala: return "Eliminar sala";
-            case Key.SalaEliminada: return "Sala eliminada. Trucoins devueltos.";
+            case Key.SalaEliminada: return "Sala eliminada correctamente. Los Trucoins de tu inscripción fueron reembolsados a tu billetera.";
+            case Key.SalaEliminadaReembolsoEnCurso: return "Sala eliminada. Estamos confirmando el reembolso de tu inscripción; te avisaremos cuando esté en tu billetera.";
+            case Key.BilleteraBloqueada: return "Tu billetera está bloqueada. No podés crear ni ingresar a partidas con Trucoins. Contactá con soporte para más información.";
             case Key.YaTienesSala: return "Ya tenés una sala activa. Usá atrás para salir y eliminarla.";
             case Key.SalaYaExiste: return "La sala ya existe. Probá con otro nombre o eliminá la sala anterior.";
             case Key.AudioSilenciado: return "Audio silenciado";
@@ -362,7 +364,9 @@ public static class TrucoLocalization
             case Key.LogUnidoSala: return "You joined a room. Waiting to start…";
             case Key.LogSalasActualizadas: return "Room list updated ({0} available).";
             case Key.EliminarSala: return "Delete room";
-            case Key.SalaEliminada: return "Room deleted. Trucoins refunded.";
+            case Key.SalaEliminada: return "Room deleted successfully. Your entry Trucoins were refunded to your wallet.";
+            case Key.SalaEliminadaReembolsoEnCurso: return "Room deleted. We are confirming your entry refund; we will let you know when it is in your wallet.";
+            case Key.BilleteraBloqueada: return "Your wallet is frozen. You cannot create or join Trucoin matches. Contact support for more information.";
             case Key.YaTienesSala: return "You already have an active room. Use back to leave and delete it.";
             case Key.SalaYaExiste: return "That room already exists. Try another name or delete the previous room.";
             case Key.AudioSilenciado: return "Audio muted";
@@ -401,6 +405,6 @@ public static class TrucoLocalization
         ConfirmLeaveLobbyTitle, ConfirmLeaveLobbyBody, ConfirmNoQuedarme, ConfirmSiSalir, SalaCanceladaReembolso,
         NotificacionesTitulo, NotificacionesVacio, LogExito, LogPendiente, LogAviso, LogInfo,
         LogSalaCreada, LogUnidoSala, LogSalasActualizadas,
-        EliminarSala, SalaEliminada, YaTienesSala, SalaYaExiste, AudioSilenciado, AudioActivado, RejoinPartida, ContinuarPartida, SalasAntiguasEliminadas, PurgeLobbyResult, PurgeLobbyNoneMine, PurgeLobbyStillMine, SilenciarAudio
+        EliminarSala, SalaEliminada, SalaEliminadaReembolsoEnCurso, BilleteraBloqueada, YaTienesSala, SalaYaExiste, AudioSilenciado, AudioActivado, RejoinPartida, ContinuarPartida, SalasAntiguasEliminadas, PurgeLobbyResult, PurgeLobbyNoneMine, PurgeLobbyStillMine, SilenciarAudio
     }
 }

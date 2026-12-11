@@ -166,7 +166,7 @@ public static class TrucoLoginScreenUiPolish
                 {
                     bool otp = name == "OtpVerificationPanel";
                     Place(panel.Find(otp ? "OTPField" : "ForgotLoginEmailField"), .12f, .45f, .88f, .53f);
-                    LayoutButton(panel, otp ? "SubmitOTPBtn" : "SendForgotEmailBtn", otp ? "VERIFICAR CÓDIGO" : "ENVIAR ENLACE", .33f, .41f);
+                    LayoutButton(panel, otp ? "SubmitOTPBtn" : "SendForgotEmailBtn", otp ? "VERIFICAR CÓDIGO" : (TrucoLocalization.IsEnglish ? "SEND CODE" : "ENVIAR CÓDIGO"), .33f, .41f);
                     if (otp) LayoutButton(panel, "ResendOTP", "REENVIAR CÓDIGO", .23f, .30f, false);
                     LayoutButton(panel, "Close", "VOLVER", .13f, .20f, false);
                 }

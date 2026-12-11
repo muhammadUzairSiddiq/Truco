@@ -300,6 +300,12 @@ public class Reporter : MonoBehaviour
 
 	void Awake()
 	{
+		// Production APK: no hidden in-game log console (gesture-opened) and no per-frame log sampling.
+		if (!Debug.isDebugBuild && !Application.isEditor)
+		{
+			Destroy(gameObject);
+			return;
+		}
 		if (!Initialized)
 			Initialize();
 

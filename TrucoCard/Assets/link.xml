@@ -1,0 +1,8 @@
+<!--
+  IL2CPP code stripping guard for the release build.
+  API models are filled by reflection (JsonUtility / Newtonsoft ToObject), so keep their members.
+-->
+<linker>
+  <assembly fullname="Assembly-CSharp" preserve="all" />
+  <assembly fullname="Newtonsoft.Json" preserve="all" />
+</linker>

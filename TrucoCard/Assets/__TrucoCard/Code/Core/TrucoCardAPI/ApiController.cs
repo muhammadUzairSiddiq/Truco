@@ -216,27 +216,76 @@ public static class ApiController
         }
     }
 
+    /// <summary>Normalizes an email the way the server stores it (Android keyboards often capitalize the first letter).</summary>
+    public static string NormalizeEmail(string email) => (email ?? "").Trim().ToLowerInvariant();
+
+    [Serializable] class ForgotPasswordBody { public string email; public string language; }
+    [Serializable] class ResetPasswordBody { public string email; public string code; public string newPassword; public string confirmPassword; }
+
+    /// <summary>POST /auth/forgot-password: the server emails a 6-digit code (15 min, 5 attempts).
+    /// onErrorAction receives the server error code (e.g. RATE_LIMITED) or "NETWORK".</summary>
     public static async Task<bool> ForgotPassword(string email, Action onCompleteAction = null, Action<string> onErrorAction = null)
     {
         try
         {
-            var body = new EmailBodyRequest 
-            { 
-                email = email 
+            var body = new ForgotPasswordBody
+            {
+                email = NormalizeEmail(email),
+                language = TrucoLocalization.IsEnglish ? "en" : "es"
             };
-
-            string json = JsonUtility.ToJson(body);
-            string resp = await HttpApiClient.PostAsync(ApiConfig.ForgotPassword, json);
-
+            await HttpApiClient.PostAsync(ApiConfig.ForgotPassword, JsonUtility.ToJson(body));
             onCompleteAction?.Invoke();
-
-            Debug.Log("[ApiController] - Password recovery email sent.");
+            Debug.Log("[ApiController] - Password recovery code requested.");
             return true;
         }
         catch (Exception ex)
         {
-            onErrorAction?.Invoke("Password recovery failed: " + ex.Message);
+            onErrorAction?.Invoke((ex as HttpApiClient.RequestException)?.Code ?? "NETWORK");
             Debug.Log("[ApiController] - Password recovery failed: " + ex.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <summary>POST /auth/resend-password-reset (60 s cooldown on the server).</summary>
+    public static async Task<bool> ResendPasswordReset(string email, Action onCompleteAction = null, Action<string> onErrorAction = null)
+    {
+        try
+        {
+            var body = new ForgotPasswordBody { email = NormalizeEmail(email), language = TrucoLocalization.IsEnglish ? "en" : "es" };
+            await HttpApiClient.PostAsync(ApiConfig.ResendPasswordReset, JsonUtility.ToJson(body));
+            onCompleteAction?.Invoke();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            onErrorAction?.Invoke((ex as HttpApiClient.RequestException)?.Code ?? "NETWORK");
+            Debug.Log("[ApiController] - Password reset resend failed: " + ex.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <summary>POST /auth/reset-password. Errors: INVALID_CODE, CODE_EXPIRED, WEAK_PASSWORD, PASSWORD_MISMATCH, RATE_LIMITED.</summary>
+    public static async Task<bool> ResetPassword(string email, string code, string newPassword, string confirmPassword,
+        Action onCompleteAction = null, Action<string> onErrorAction = null)
+    {
+        try
+        {
+            var body = new ResetPasswordBody
+            {
+                email = NormalizeEmail(email),
+                code = (code ?? "").Trim(),
+                newPassword = newPassword ?? "",
+                confirmPassword = confirmPassword ?? ""
+            };
+            await HttpApiClient.PostAsync(ApiConfig.ResetPassword, JsonUtility.ToJson(body));
+            onCompleteAction?.Invoke();
+            Debug.Log("[ApiController] - Password reset completed.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            onErrorAction?.Invoke((ex as HttpApiClient.RequestException)?.Code ?? "NETWORK");
+            Debug.Log("[ApiController] - Password reset failed: " + ex.GetType().Name);
             return false;
         }
     }
@@ -871,6 +920,12 @@ public static class ApiController
         return result;
     }
 
+    /// <summary>403 WALLET_FROZEN → the code itself (mapped to localized text by TrucoUserFacingErrors); otherwise the message.</summary>
+    static string WalletErrorOr(Exception ex) =>
+        ex is HttpApiClient.RequestException request && request.Code == TrucoUserFacingErrors.WalletFrozenCode
+            ? TrucoUserFacingErrors.WalletFrozenCode
+            : ex.Message;
+
     public static async Task<Player1v1Match> PlayerCreate1v1Match(PlayerCreateMatchRequest body, Action<string> onError = null)
     {
         try
@@ -895,7 +950,7 @@ public static class ApiController
         }
         catch (Exception ex)
         {
-            onError?.Invoke(ex.Message);
+            onError?.Invoke(WalletErrorOr(ex));
             Debug.Log("[ApiController] - PlayerCreate1v1Match: " + ex.GetType().Name);
             return null;
         }
@@ -976,7 +1031,7 @@ public static class ApiController
                     return verify;
                 }
             }
-            onError?.Invoke(ex.Message);
+            onError?.Invoke(WalletErrorOr(ex));
             return null;
         }
     }

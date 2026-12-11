@@ -29,6 +29,11 @@ public class TrucoServerConfirmationTests
     [TestCase("{\"refunded\":true,\"matchId\":\"other\"}", false)]
     [TestCase("{\"ok\":true,\"data\":{\"refunded\":true,\"matchId\":\"m1\"}}", true)]
     [TestCase("{\"alreadyRefunded\":true,\"matchId\":\"m1\"}", true)]
+    [TestCase("{\"success\":true,\"data\":{\"amount\":100,\"wallet\":{\"available\":250}}}", true)]
+    [TestCase("{\"success\":true,\"data\":{\"matchId\":\"m1\",\"amount\":100,\"wallet\":{\"available\":250}}}", true)]
+    [TestCase("{\"success\":true,\"data\":{\"matchId\":\"other\",\"amount\":100,\"wallet\":{\"available\":250}}}", false)]
+    [TestCase("{\"success\":false,\"data\":{\"amount\":100,\"wallet\":{\"available\":250}}}", false)]
+    [TestCase("{\"success\":true,\"data\":{\"amount\":100}}", false)]
     [TestCase("", false)]
     [TestCase("<html>proxy error</html>", false)]
     public void RefundRequiresSettlementReceipt(string json, bool expected) =>
