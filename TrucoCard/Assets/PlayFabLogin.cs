@@ -28,8 +28,10 @@ public class PlayFabLogin : MonoBehaviour
         TrucoLoginScreenUiPolish.Apply();
         ApplySavedCredentialsToLoginFields();
         AttachPasswordRecovery();
+        _legalGate = TrucoLegalGate.AttachToLogin(this);
     }
 
+    TrucoLegalGate _legalGate;
     TrucoPasswordRecoveryFlow _recoveryFlow;
 
     void AttachPasswordRecovery()
@@ -129,9 +131,15 @@ public class PlayFabLogin : MonoBehaviour
 
     public async void Register()
     {
+        if (!TrucoLegalGate.Accepted && _legalGate != null) { _legalGate.RequireAccepted(Register); return; }
         if (!ValidEmailPassword(registerEmailField.text, registerPasswordField.text))
         {
             AppManager.Instance.DisplayNotification("Correo o contraseña inválidos.");
+            return;
+        }
+        if (!TrucoPasswordRecoveryFlow.IsStrongPassword(registerPasswordField.text.Trim()))
+        {
+            AppManager.Instance.DisplayNotification(TrucoPasswordRecoveryFlow.ErrorText("WEAK_PASSWORD"));
             return;
         }
         if (registerUsernameField.text.Trim().Length < 5)

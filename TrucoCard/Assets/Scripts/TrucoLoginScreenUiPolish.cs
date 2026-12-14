@@ -59,7 +59,7 @@ public static class TrucoLoginScreenUiPolish
                     break;
                 case "OTP":
                 case "Enter OTP":
-                    tmp.text = "Código OTP";
+                    tmp.text = "Código de verificación (6 dígitos)";
                     break;
                 case "Verify":
                 case "Verify OTP":
@@ -89,7 +89,7 @@ public static class TrucoLoginScreenUiPolish
             else if (n.Contains("user") || n.Contains("name"))
                 ph.text = "Nombre de usuario";
             else if (n.Contains("otp"))
-                ph.text = "Código OTP";
+                ph.text = "Código de verificación (6 dígitos)";
         }
         ApplyPlayerLayouts();
     }
@@ -155,16 +155,21 @@ public static class TrucoLoginScreenUiPolish
                 }
                 else if (name == "Player Register Panel")
                 {
-                    Place(panel.Find("User Name Field"), .12f, .54f, .88f, .615f);
-                    Place(panel.Find("Email Field"), .12f, .44f, .88f, .515f);
-                    Place(panel.Find("Password Field"), .12f, .34f, .88f, .415f);
-                    LayoutButton(panel, "Register", "REGISTRARME", .23f, .305f);
-                    LayoutButton(panel, "Login", "YA TENGO CUENTA", .13f, .205f, false);
+                    Place(panel.Find("User Name Field"), .12f, .565f, .88f, .625f);
+                    Place(panel.Find("Email Field"), .12f, .485f, .88f, .545f);
+                    Hint(panel, "RegisterEmailHint", "Usá un correo real al que tengas acceso. Recibirás un código de verificación.", .44f, .485f);
+                    Place(panel.Find("Password Field"), .12f, .375f, .88f, .435f);
+                    Hint(panel, "RegisterPasswordHint", "Mínimo 8 caracteres: una mayúscula, una minúscula y un número. Evitá contraseñas comunes.", .315f, .375f);
+                    var regEmail = panel.Find("Email Field")?.GetComponent<TMP_InputField>();
+                    if (regEmail != null && regEmail.placeholder is TMP_Text regPh) regPh.text = "Correo electrónico válido";
+                    LayoutButton(panel, "Register", "REGISTRARME", .215f, .29f);
+                    LayoutButton(panel, "Login", "YA TENGO CUENTA", .115f, .19f, false);
                     var close = panel.Find("Close (1)"); if (close != null) close.gameObject.SetActive(false);
                 }
                 else
                 {
                     bool otp = name == "OtpVerificationPanel";
+                    if (otp) Hint(panel, "OtpHint", "Ingresá el código que enviamos a tu correo electrónico. Revisá también la carpeta de spam.", .54f, .63f, 30);
                     Place(panel.Find(otp ? "OTPField" : "ForgotLoginEmailField"), .12f, .45f, .88f, .53f);
                     LayoutButton(panel, otp ? "SubmitOTPBtn" : "SendForgotEmailBtn", otp ? "VERIFICAR CÓDIGO" : (TrucoLocalization.IsEnglish ? "SEND CODE" : "ENVIAR CÓDIGO"), .33f, .41f);
                     if (otp) LayoutButton(panel, "ResendOTP", "REENVIAR CÓDIGO", .23f, .30f, false);
@@ -172,6 +177,13 @@ public static class TrucoLoginScreenUiPolish
                 }
             }
         }
+    }
+    static void Hint(Transform panel, string name, string text, float y0, float y1, float size = 26)
+    {
+        var label = panel.Find(name)?.GetComponent<TextMeshProUGUI>();
+        if (label == null) label = TrucoClubUI.Text(panel, text, size, TrucoMenuTheme.Secondary, Vector2.zero, Vector2.one, false, TextAlignmentOptions.Center);
+        label.name = name; label.text = text;
+        Place(label.transform, .12f, y0, .88f, y1);
     }
     static void Place(Transform value, float x0, float y0, float x1, float y1)
     {

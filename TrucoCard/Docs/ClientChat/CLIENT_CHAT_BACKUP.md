@@ -102,3 +102,57 @@ Newest entries at the bottom. Older history: `Builds/Client-Message-*.txt` (loca
 ## Unity work after the latest messages (production release 1.0.0)
 
 See `Docs/ClientChat/UNITY_M4_FINAL_FIXES.md` for the fix list, the release/keystore details and the stability report.
+
+## 13. Production APK 1.0.0 sent (Uxayr, 2026-12-11)
+
+- APK 1.0.0 (first production build, signed with the permanent release key). Old test installs must be uninstalled once.
+- Fixed: in-game password recovery (code flow), Compra/Venta in history, ENVIAR COMPROBANTE → official WhatsApp, localized frozen-wallet message, confirmed room-delete refund message.
+
+## 14. Armando: testing APK 1.0.0 (2026-12-12)
+
+1. **Configurable minimum Trucoin amounts:** buy minimum is 5 and sell minimum is 50 now. The SuperAdmin should set both in the Admin Panel, enforced by the server, with no new APK.
+2. **Tournament disconnection:** confirm that the "both players disconnect before the match" case is solved and tested.
+3. **Spanish card art:** keep the suit-specific border cuts from the original Adobe/Inkscape files: Oros = continuous line, Copas = 1 gap, Espadas = 2 gaps, Bastos = 3 gaps. The **12 de Copa** is missing the small cup at the top.
+4. **Starting balance:** new users start with 0 Trucoins (no welcome credit). Existing balances stay the same.
+5. **Password recovery in the APK still does not work** (it works in the Admin Panel). Review the full flow: 6-digit code to the registered email, then reset.
+6. **18+, rules and policies:** add a clear section for Terms / Rules of the game, Policies and other legal information. Confirm how it will work in the APK and/or the Admin Panel.
+
+## 15. Armando: launch preparation
+
+- **Dashboard:** "Total Coins" 14,813 vs "Trucoins in Circulation" 13,544 (difference 1,269). Adnan to explain both formulas.
+- **Clean launch:** keep Armando's own player accounts (username, email, password, profile) but reset balances and statistics to 0. Keep arma1111 as SuperAdmin. Remove the developer test accounts, after Armando approves the list. Reset test matches, tournaments, commissions, purchases, sales and balances, but keep legitimate transactions and audit records.
+- **Full database backup first. Nothing is deleted or reset without Armando's final approval.**
+
+## 16. Adnan: backend update and cleanup report
+
+- Done: configurable buy/sell minimums (SuperAdmin, enforced by the server); new accounts start with 0 Trucoins; dashboard aligned (Total Coins = available; Circulating = available + held); tournament disconnection already solved (automatic walkover, or cancel + refund); cleanup flow prepared (report → approval → backup → reset, with history archived, not deleted).
+- Scope note: points 1, 4 and 6 were outside the agreed Milestone 4 scope. 1 and 4 were done as a courtesy; 6 (18+ / terms) would be additional work.
+- Unity side (Uxayr): card designs and the 18+ / terms screens (the legal text must come from Armando).
+- Cleanup report (read-only):
+  - **Keep:** armacosta1111 (SuperAdmin), armacosta255 (Admin), armacosta955, armacosta555, armacosta3333, armacosta2222, benitezbenitez92, benitezalderete92, noelia444alderete, derlisdiazacosta@gmail.com, admin@truco.com (becomes a normal Admin).
+  - **Remove:** tester1–8@trucotest.com, developer accounts (adnanjamildev, uzairsiddiq935, muhammaduzairsiddiq, uzairsoftwareengineer, musiddique935, musiddique, gamedevelopment112233, shayanofficeal, imrannofficeal, samizafar100, samizafar2000), user@gmail.com, abc@gmail.com, aaaaaa@gmail.com, the three "trucop…" accounts, cipir99588@gxuzi.com, gidegeg572@codgal.com.
+  - Questions for Armando: is derlisdiazacosta@gnail.com a typo duplicate (remove?); are alinach@gmail.com and bigeyes935@gmail.com his (keep) or test (remove)?; two sale requests still hold 150 + 50 Trucoins (mark Paid/Rejected first, or reset to 0).
+  - After approval: full backup → maintenance mode → reset (balances, wins and losses set to 0; matches, tournaments, transactions, purchases/sales and commissions archived; audit logs and settings kept).
+
+## 17. Uxayr: APK 1.0.1 (2026-12-12)
+
+- Password recovery retested on video against the live server (works end to end).
+- Espadas borders fixed to 2 gaps; cup added to the 12 de Copa; Oros/Copas/Bastos confirmed correct.
+- 18+ confirmation and Terms / Rules / Policies screen added with provisional text, waiting for Armando's final legal text.
+- Test account `trucopyqa1212` added to Adnan's removal list.
+
+## 18. Armando: testing APK 1.0.1 (2026-12-12)
+
+- **Old in-game "Truco Admin" still opens** after logging in with the account whose password was changed (All Tournaments, Add New Tournament, Panel en vivo, Control / kill switch; some screens empty or showing server errors). Admin/SuperAdmin accounts must use the APK as normal players; admin work only in the secure web panel. Also check the password change did not alter the account role or routing.
+- **Cards:** 12 de Copa now correct. Border lines are now too faint; make the top/bottom lines clearly visible again (Oro continuous, Copa 1 central gap, Espada 2 gaps, Basto 3 gaps).
+- **Data/cleanup questions (backend):** Admin Panel shows zero players/Trucoins, but player accounts still show old Pending/Paid/Credited requests. Confirm what was reset vs archived and whether old requests can still affect balances. Keep his player accounts, credentials and SuperAdmin; reset balances/stats only after his approval. Add to the proposed cleanup list: derlisdiazacosta@gnail.com (typo duplicate), alinachagmail.com and bigeyes935@gmail.com (not his). Nothing deleted until he approves the final list. Explain the Total vs Available coins discrepancy and what happened to the 150 and 50 Trucoin sale requests (no coins left reserved). No more permanent deletions/resets without his confirmation; prefers finishing tests with existing data or a separate test environment.
+- **Android developer verification 2027:** confirm final package name, release certificate SHA-256, whether TrucoPy is registered; registration and ownership should stay under his own developer account while keeping the production signing key. Keystore and passwords to be transferred privately, not in the WhatsApp group.
+
+## 19. Adnan (2026-12-12)
+
+Configurable minimums, 0 starting balance and tournament disconnection handling are live. Cleanup report waiting for Armando's approval; trucopyqa1212 added to the removal list. Nothing reset until Armando approves and a full backup is taken.
+
+## 20. Armando / Adnan: dashboard zeros (2026-12-12, 8:49–8:51 PM)
+
+- Armando: panel shows 0 players/Trucoins/stats although players still see old requests; keep everything unchanged. Correction: the account is alinach@gmail.com (not alinachagmail.com); it and bigeyes935@gmail.com are not his.
+- Adnan: nothing was reset, archived or deleted (checked production DB). Zeros came from one-session-per-account: the game login ended the panel session and the panel showed zeros. Fixed 15:48 UTC: panel and game keep separate sessions; an ended panel session now signs out with a message. The 150 + 50 sale requests are still active and held. Total vs Available now use the same accounts (Total = available; Circulating = available + held). Removal list proposal: derlisdiazacosta@gnail.com, alinach@gmail.com, bigeyes935@gmail.com, trucopyqa1212; nothing deleted until approval and full backup. Uxayr to confirm package name and SHA-256.

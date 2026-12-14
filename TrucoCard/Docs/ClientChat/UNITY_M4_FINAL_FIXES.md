@@ -90,3 +90,28 @@ Process sampled every 5 s for 90 s (startup → login screen → idle):
 | Debug tools in release | Log console removed, development features off |
 | Screen | Stays awake during play (tournament tables need it), normal when the app is in the background |
 | APK size | ≈ 90 MB (1.2.1 dev build; the release build is a little smaller) |
+
+## Release 1.0.1 (versionCode 2), 2026-12-12: Armando's Dec 12 points
+
+| # | Point | Unity work |
+|---|---|---|
+| 5 | Password recovery still failing in the APK | Retested end to end on a Windows build against the live server, on video (`Artifacts/Video/TrucoPy-password-recovery-test.mp4`): email typed with a capital first letter → ENVIAR CÓDIGO → 6-digit code from the real email → new password → login with the new password opens the main menu. Old builds (before 1.0.0) had the send button unwired and a different signature: uninstall them first and check spam. |
+| 3 | Card borders by suit | Checked every card. Oros (continuous), Copas (1 gap) and Bastos (3 gaps) were already right. Espadas 5–12 had 3 gaps on one edge: redrawn to 2 gaps top and bottom. |
+| 3 | Cup on the 12 de Copa | Added the small cup beside the "12", same as the 10 and 11. |
+| 6 | 18+, terms, rules, policies | New screen before login: "18+ / Juego solo para mayores de 18 años", checkbox "Confirmo que tengo 18 años o más y acepto…", ACEPTAR Y CONTINUAR (disabled until ticked), and a scrollable Términos, Reglamento y Políticas page. "18+ · TÉRMINOS Y POLÍTICAS" link stays at the bottom of the login screen; registration is blocked until accepted. **The text is provisional**: send the final legal text and it will replace it (players will be asked to accept the new version). |
+| 1, 2, 4 | Configurable minimums, tournament disconnect, 0 starting balance, dashboard and cleanup | Backend (Adnan). The app reads the values from the server, no APK change needed. |
+
+Test account to delete in the cleanup: `trucopyqa1212` (disposable email used for the recovery video).
+
+## Release 1.0.2 (versionCode 3), 2026-12-12: Armando's 1.0.1 feedback
+
+| Point | Cause | Fix |
+|---|---|---|
+| Old "Truco Admin" opened in the APK | After login the app asked the server for the account role and sent `admin` accounts to the old in-game AdminScene. The password change did not change anything: the role comes from the server, so this account is `admin` there (Adnan to confirm the role is intended). | Every account (player, Admin, SuperAdmin) now goes to the player main menu. AdminScene is removed from the build, so the old admin tools are no longer in the APK. Administration only in the web panel. |
+| Card border lines too faint | The lines were 2–3 px on 1059 px images; a card is drawn at about 150–200 px, and without mipmaps the thin lines were skipped. | Top and bottom lines thickened to 9 px on all 40 cards (Oro continuous, Copa 1 gap, Espada 2 gaps, Basto 3 gaps), and mipmaps turned on for the card images so they shrink smoothly. |
+
+### Android developer verification (2027)
+
+- Package name: `com.OctalGames.ArgentininanTruco` (set at the first install; changing it later means a new app that cannot update the old one).
+- Release certificate SHA-256: `4E:41:7D:F2:D0:0D:9D:08:55:DD:54:F8:E8:66:6A:44:5A:33:E9:49:E9:27:B1:E1:FF:E8:8A:D2:9C:20:E1:46`
+- Not registered yet. Registration should be done by Armando in his own Android Developer Console account (package name + proof of the signing key). The keystore and its passwords are handed over privately, outside the WhatsApp group.

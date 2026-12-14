@@ -59,7 +59,7 @@ public static class SpectatorOverlayRuntime
             SpectatorContext.Clear();
             if (PhotonNetwork.InRoom) PhotonNetwork.LeaveRoom();
             if (PhotonNetwork.IsConnected) PhotonNetwork.Disconnect();
-            SceneManager.LoadScene(AdminSceneName);
+            SceneManager.LoadScene("MainMenu");
         });
     }
 }

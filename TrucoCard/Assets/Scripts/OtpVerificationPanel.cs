@@ -20,7 +20,7 @@ public class OtpVerificationPanel : MonoBehaviour
     {
         TrucoLocalization.EnsureSpanishDefaultUnlessUserPicked();
         if (_otpInputField != null && (_otpInputField.placeholder is TMP_Text ph))
-            ph.text = "Código OTP";
+            ph.text = "Código de verificación (6 dígitos)";
     }
 
     public void SetRequestData(LoginRequest requestData)

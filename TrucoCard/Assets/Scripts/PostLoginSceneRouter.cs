@@ -3,7 +3,8 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// After API login succeeds, chooses the admin screen only after a server role check.
+/// After API login succeeds, every account (players, Admin, SuperAdmin) goes to the player main menu.
+/// Administration is done only in the secure web panel; the old in-game AdminScene is not in the build.
 /// </summary>
 public static class PostLoginSceneRouter
 {
@@ -26,14 +27,13 @@ public static class PostLoginSceneRouter
         _routing = true;
         try
         {
+            await System.Threading.Tasks.Task.Yield();
             int generation = HttpApiClient.SessionGeneration;
             string userId = ApiController.GetSessionUser?.Data?._id;
-            AppManager.Instance?.DisplayLoadingUI("Verificando permisos…");
-            bool isAdmin = await ApiController.CheckUserAdmin();
             if (generation != HttpApiClient.SessionGeneration || string.IsNullOrEmpty(userId)
                 || userId != ApiController.GetSessionUser?.Data?._id) return;
             AppManager.Instance?.HideLoadingUI();
-            TrucoSceneTransition.Go(isAdmin ? AdminSceneName : MainMenuSceneName);
+            TrucoSceneTransition.Go(MainMenuSceneName);
         }
         finally { _routing = false; }
     }
