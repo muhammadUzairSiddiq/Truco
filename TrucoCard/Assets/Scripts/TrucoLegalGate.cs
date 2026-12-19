@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// </summary>
 public class TrucoLegalGate : MonoBehaviour
 {
-    const string AcceptedKey = "truco_legal_accepted_v1";
+    const string AcceptedKey = "truco_legal_accepted_v2";
 
     static string L(string es, string en) => TrucoLocalization.IsEnglish ? en : es;
 
@@ -152,8 +152,8 @@ public class TrucoLegalGate : MonoBehaviour
     static string TermsBody() => L(
         "<b>1. Edad mínima</b>\nTorneo de Truco es exclusivamente para mayores de 18 años. Al aceptar declarás que tenés 18 años o más. Las cuentas de menores serán cerradas.\n\n" +
         "<b>2. Cuenta</b>\nCada persona puede tener una sola cuenta, con datos reales y un correo propio. Sos responsable de mantener tu contraseña en secreto.\n\n" +
-        "<b>3. Trucoins</b>\nLos Trucoins se compran y venden únicamente por los canales oficiales de la billetera. Cada solicitud es revisada por la administración antes de acreditarse o pagarse. La administración puede congelar una billetera ante actividad sospechosa.\n\n" +
-        "<b>4. Reglamento de juego</b>\nSe juega Truco con las reglas publicadas para cada mesa o torneo (puntos, inscripción y premio). Las inscripciones de salas canceladas antes de comenzar se reembolsan a la billetera. Abandonar una partida en curso puede significar perderla.\n\n" +
+        "<b>3. Trucoins</b>\nLos Trucoins se compran y venden únicamente por los canales oficiales de la billetera. Cada solicitud es revisada por la administración antes de acreditarse o pagarse. La administración puede congelar una billetera ante actividad sospechosa. Cada Trucoin tiene un valor equivalente a G. 1.000 (mil guaraníes paraguayos). Es decir, 1 Trucoin = G. 1.000.\n\n" +
+        "<b>4. Reglamento de juego</b>\nEl Truco es un juego en el que predominan la habilidad, la estrategia y la toma de decisiones de los jugadores. No es un juego de azar. Se juega Truco con las reglas publicadas para cada mesa o torneo (puntos, inscripción y premio). Las inscripciones de salas canceladas antes de comenzar se reembolsan a la billetera. Abandonar una partida en curso puede significar perderla.\n\n" +
         "<b>5. Juego limpio</b>\nEstá prohibido el uso de trampas, programas externos, cuentas múltiples o acuerdos entre jugadores. Su detección implica la suspensión de la cuenta y la retención de los Trucoins involucrados.\n\n" +
         "<b>6. Privacidad</b>\nUsamos tu correo, nombre de usuario y datos de cobro solo para operar tu cuenta, tus solicitudes de compra/venta y la seguridad del juego. No vendemos tus datos a terceros.\n\n" +
         "<b>7. Juego responsable</b>\nJugá con moderación y solo con lo que puedas permitirte. Si sentís que perdés el control, dejá de jugar y pedí ayuda.\n\n" +
@@ -161,8 +161,8 @@ public class TrucoLegalGate : MonoBehaviour
         "<i>Texto provisorio: la organización publicará la versión legal definitiva.</i>",
         "<b>1. Minimum age</b>\nTorneo de Truco is only for people aged 18 or older. By accepting you declare you are 18 or older. Accounts of minors will be closed.\n\n" +
         "<b>2. Account</b>\nOne account per person, with real details and your own email. You are responsible for keeping your password secret.\n\n" +
-        "<b>3. Trucoins</b>\nTrucoins are bought and sold only through the official wallet channels. Every request is reviewed by the administration before it is credited or paid. The administration may freeze a wallet when activity looks suspicious.\n\n" +
-        "<b>4. Game rules</b>\nTruco is played with the rules shown for each table or tournament (points, entry fee and prize). Entry fees of rooms cancelled before starting are refunded to the wallet. Leaving a match in progress may mean losing it.\n\n" +
+        "<b>3. Trucoins</b>\nTrucoins are bought and sold only through the official wallet channels. Every request is reviewed by the administration before it is credited or paid. The administration may freeze a wallet when activity looks suspicious. Each Trucoin is worth G. 1,000 (one thousand Paraguayan guaraníes), that is, 1 Trucoin = G. 1,000.\n\n" +
+        "<b>4. Game rules</b>\nTruco is a game where the players' skill, strategy and decision-making prevail. It is not a game of chance. Truco is played with the rules shown for each table or tournament (points, entry fee and prize). Entry fees of rooms cancelled before starting are refunded to the wallet. Leaving a match in progress may mean losing it.\n\n" +
         "<b>5. Fair play</b>\nCheats, external programs, multiple accounts or collusion are forbidden. If detected, the account is suspended and the Trucoins involved are withheld.\n\n" +
         "<b>6. Privacy</b>\nWe use your email, username and payout details only to run your account, your buy/sell requests and game security. We do not sell your data.\n\n" +
         "<b>7. Responsible play</b>\nPlay in moderation and only with what you can afford. If you feel you are losing control, stop and ask for help.\n\n" +

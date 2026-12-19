@@ -156,3 +156,17 @@ Configurable minimums, 0 starting balance and tournament disconnection handling 
 
 - Armando: panel shows 0 players/Trucoins/stats although players still see old requests; keep everything unchanged. Correction: the account is alinach@gmail.com (not alinachagmail.com); it and bigeyes935@gmail.com are not his.
 - Adnan: nothing was reset, archived or deleted (checked production DB). Zeros came from one-session-per-account: the game login ended the panel session and the panel showed zeros. Fixed 15:48 UTC: panel and game keep separate sessions; an ended panel session now signs out with a message. The 150 + 50 sale requests are still active and held. Total vs Available now use the same accounts (Total = available; Circulating = available + held). Removal list proposal: derlisdiazacosta@gnail.com, alinach@gmail.com, bigeyes935@gmail.com, trucopyqa1212; nothing deleted until approval and full backup. Uxayr to confirm package name and SHA-256.
+
+## 2026-12-16 — Armando: final corrections before APK delivery
+
+1. Admin panel audit logs: "Recurso" column should show the player's username (e.g. arma3333) instead of the internal user ID; transactions keep their transaction codes.
+2. Improve the Truco logo with more realistic traditional Spanish playing cards (reference image).
+3. Main menu: add "JUGAR" above "MESA 1vs1" and "TORNEOS".
+4. Terms section 3: "Cada Trucoin tiene un valor equivalente a G. 1.000 (mil guaraníes paraguayos). Es decir, 1 Trucoin = G. 1.000".
+5. Rules section 4: "El Truco es un juego en el que predominan la habilidad, la estrategia y la toma de decisiones de los jugadores. No es un juego de azar".
+6. Android package: change com.OctalGames.ArgentininanTruco to its own permanent name such as com.trucopy.game (for Android Developer Verification under the client's account), keeping backend, accounts and signing key.
+7. Asked whether Terms/Rules/Policies can be edited by SuperAdmin from the web admin panel.
+
+Adnan (Dec 16): point 7 is a new feature outside the current milestone. Point 6: package can change before launch; backend and accounts are not affected (email/password login); the same signing key can be used.
+
+Unity side (Dec 18): points 3, 4, 5, 6 done in build 0.1 (versionCode 1), package com.trucopy.game. Points 1 (web admin) and 2 (logo artwork) pending.

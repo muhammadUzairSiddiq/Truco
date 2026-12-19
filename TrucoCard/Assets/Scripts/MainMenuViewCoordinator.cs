@@ -146,6 +146,8 @@ public static class MainMenuViewCoordinator
         }
 
         Button mesa1vs1 = FindButtonDeep(main, "Mesa 1vs1");
+        TrucoPlayTileBadge.Ensure(mesa1vs1);
+        TrucoPlayTileBadge.Ensure(FindButtonDeep(main, "TournamentsBtn"));
 
         if (bottomNav != null)
         {
