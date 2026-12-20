@@ -18,7 +18,7 @@ Date: 2026-12-20 · Version 1.0 (build 1)
 | 24 | Unity source code + assets (this repo) | ✅ Ready for handover |
 | 24 | Final signed APK | ✅ Build steps in Section 2 (built manually) |
 | 25 | Client-side security check (no hardcoded passwords, HTTPS-only API) | ✅ Section 5 |
-| 8 | Initial match sync (cards / dealing / timer on both devices) | ⏳ Still to fix – not part of this doc |
+| 8 | Initial match sync – both devices reveal cards and start the turn timer at the same Photon server time (`PhotonNetwork.Time` + 1.2 s, sent with the deal event), 1v1 + tournaments | ✅ Fixed (`GameManager.SetCards / ScheduleSyncedDealReveal`) |
 
 ### 🔧 BACKEND SIDE (to be handled by backend team)
 
