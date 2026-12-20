@@ -337,7 +337,7 @@ public static class TrucoOneVsOneMainMenuFactory
         t.fontSize = size;
         if (font != null) t.font = font;
         t.alignment = TextAlignmentOptions.Left;
-        t.enableWordWrapping = true;
+        t.textWrappingMode = TMPro.TextWrappingModes.Normal;
         t.overflowMode = TextOverflowModes.Ellipsis;
         var le = go.AddComponent<LayoutElement>();
         le.minHeight = size * 1.3f;
@@ -514,7 +514,7 @@ public static class TrucoOneVsOneMainMenuFactory
         SetAnchors(lr, new Vector2(0, 0), new Vector2(1, 1), new Vector2(28, 0), new Vector2(0, 0));
         lbl.fontStyle = FontStyles.Bold;
         lbl.alignment = TextAlignmentOptions.Center;
-        lbl.enableWordWrapping = false;
+        lbl.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
 
         var le = go.AddComponent<LayoutElement>();
         le.minWidth = 72;

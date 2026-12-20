@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrucoPy – Photon Documentation</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #2b1d12; font-size: 10.5pt; line-height: 1.45; }
+  h1 { font-size: 22pt; margin: 0 0 4px; color: #5a2d12; }
+  h2 { font-size: 14pt; color: #5a2d12; border-bottom: 2px solid #c9a227; padding-bottom: 3px; margin-top: 22px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; color: #3d2414; page-break-after: avoid; }
+  .sub { color: #6b5443; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; page-break-inside: avoid; }
+  th, td { border: 1px solid #d8cbbd; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #5a2d12; color: #fff; font-weight: 600; }
+  tr:nth-child(even) td { background: #faf5ef; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f3ece4; padding: 0 3px; border-radius: 3px; }
+  .ok { color: #1f7a3a; font-weight: 700; white-space: nowrap; }
+  .note { background: #fff7e0; border-left: 4px solid #c9a227; padding: 7px 10px; margin: 8px 0; }
+  ol, ul { margin: 4px 0 8px 20px; padding: 0; }
+  li { margin: 2px 0; }
+  .cover { text-align: center; padding: 30px 0 10px; }
+  .cover img { width: 300px; }
+</style>
+</head>
+<body><div class="cover"><img src="../Assets/Truco Assets/Logo.png" alt="TrucoPy"><h1>TrucoPy – Photon Documentation</h1><div class="sub">Photon PUN 2 · Version 1.0 · December 2026</div></div><h2>1. Photon configuration</h2>
+<table>
+  <tr><th style="width:30%">Setting</th><th>Value</th></tr>
+  <tr><td>SDK</td><td>Photon PUN 2</td></tr>
+  <tr><td>Settings file</td><td><code>Assets/Photon/PhotonUnityNetworking/Resources/PhotonServerSettings.asset</code></td></tr>
+  <tr><td>App ID (Realtime)</td><td>Stored in the settings file and on the Photon Dashboard</td></tr>
+  <tr><td>App Version</td><td><code>trucopy-1.0.0</code> (players only match with the same app version)</td></tr>
+  <tr><td>Region</td><td><code>sa</code> (South America). All players connect to the same region.</td></tr>
+  <tr><td>Authentication</td><td>The server issues a ticket before the player connects to Photon (<code>TrucoPhotonAuthentication.cs</code>)</td></tr>
+  <tr><td>Reconnection</td><td>Automatic return to an ongoing match (<code>TrucoPunReconnectionManager.cs</code>)</td></tr>
+</table>
+<ul>
+  <li><b>Photon account:</b> the Photon application should be in your own Photon account. Remove developer accounts that are no longer needed. If the App ID changes, update <code>PhotonServerSettings.asset</code> and build a new APK.</li>
+  <li><b>Capacity:</b> check the CCU (concurrent users) limit of your Photon plan and upgrade it when the number of players grows.</li>
+</ul>
+
+<h2>2. Match synchronization</h2><p>When a match starts, the host sends the cards together with a common start time based on the Photon server clock (<code>PhotonNetwork.Time</code>). Both devices show the cards and start the turn timer at that same moment, in 1vs1 matches and in tournaments. If a device receives the cards late, it shows them immediately and keeps the same shared timer.</p><h2>3. Photon checklist for the owner</h2><ul><li>Log in to the Photon Dashboard with your own account and confirm the TrucoPy application is there.</li><li>Remove developer accounts that are no longer needed.</li><li>Check the CCU limit of the plan and upgrade it when needed.</li><li>Keep the App Version <code>trucopy-1.0.0</code> unless all players must update at the same time.</li><li>If the App ID or region changes, update <code>PhotonServerSettings.asset</code> and build a new APK.</li></ul></body></html>

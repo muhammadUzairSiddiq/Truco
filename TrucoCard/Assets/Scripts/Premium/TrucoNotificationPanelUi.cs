@@ -202,7 +202,7 @@ public static class TrucoNotificationPanelUi
         msg.fontSize = 28f;
         msg.fontStyle = FontStyles.Bold;
         msg.color = TrucoMenuTheme.Ink;
-        msg.enableWordWrapping = true;
+        msg.textWrappingMode = TMPro.TextWrappingModes.Normal;
         if (font != null) msg.font = font;
     }
 

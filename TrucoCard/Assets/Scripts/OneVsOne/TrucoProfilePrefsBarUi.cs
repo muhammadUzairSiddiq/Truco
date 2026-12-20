@@ -215,7 +215,7 @@ public static class TrucoProfilePrefsBarUi
         t.text = label;
         StyleText(t, 28f, FontStyles.Bold);
         t.alignment = TextAlignmentOptions.Center;
-        t.enableWordWrapping = true;
+        t.textWrappingMode = TMPro.TextWrappingModes.Normal;
         t.raycastTarget = false;
 
         return img;

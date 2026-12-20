@@ -204,7 +204,7 @@ public static class TrucoRuntimeUiBuilders
         jtmp.fontStyle = FontStyles.Bold;
         jtmp.color = TrucoUiTheme.RoomListJoinButtonText;
         jtmp.enableAutoSizing = false;
-        jtmp.enableWordWrapping = false;
+        jtmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         jtmp.raycastTarget = false;
         if (f != null) jtmp.font = f;
 
@@ -216,7 +216,7 @@ public static class TrucoRuntimeUiBuilders
         expTmp.fontSize = 28f;
         expTmp.fontStyle = FontStyles.Bold;
         expTmp.color = new Color(0.82f, 0.14f, 0.1f, 1f);
-        expTmp.enableWordWrapping = false;
+        expTmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         expTmp.raycastTarget = false;
         if (f != null) expTmp.font = f;
         var expLe = expGo.AddComponent<LayoutElement>();
@@ -260,7 +260,7 @@ public static class TrucoRuntimeUiBuilders
         t.alignment = TextAlignmentOptions.MidlineLeft;
         t.color = c;
         t.enableAutoSizing = false;
-        t.enableWordWrapping = true;
+        t.textWrappingMode = TMPro.TextWrappingModes.Normal;
         t.overflowMode = TextOverflowModes.Overflow;
         t.raycastTarget = false;
         t.margin = new Vector4(0, 0, 10, 0);
@@ -270,7 +270,7 @@ public static class TrucoRuntimeUiBuilders
         le.minHeight = name == "Meta" ? size * 2f + 14f : size + 10f;
         if (name == "Name")
         {
-            t.enableWordWrapping = false;
+            t.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             t.overflowMode = TextOverflowModes.Ellipsis;
         }
         le.preferredHeight = le.minHeight;
@@ -666,7 +666,7 @@ public static class TrucoRuntimeUiBuilders
         ltmp.alignment = TextAlignmentOptions.Center;
         ltmp.color = TrucoUiTheme.CreateFormSubLabelCream;
         ltmp.raycastTarget = false;
-        ltmp.enableWordWrapping = false;
+        ltmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         ltmp.overflowMode = TextOverflowModes.Overflow;
         if (font != null) ltmp.font = font;
         var lLe = lgo.AddComponent<LayoutElement>();
@@ -725,8 +725,8 @@ public static class TrucoRuntimeUiBuilders
         pht.color = new Color(0.35f, 0.3f, 0.25f, 0.9f);
         if (font != null) pht.font = font;
         text.color = TrucoUiTheme.CreateFormSubLabelCream;
-        text.enableWordWrapping = false;
-        pht.enableWordWrapping = false;
+        text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+        pht.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         input.textViewport = trt;
         input.textComponent = text;
         input.placeholder = pht;

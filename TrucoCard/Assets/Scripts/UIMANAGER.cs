@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using ExitGames.Client.Photon;
@@ -447,7 +447,7 @@ public class UIMANAGER : MonoBehaviour
         _calloutTmp.enableAutoSizing = true;
         _calloutTmp.fontSizeMin = 16f;
         _calloutTmp.fontSizeMax = 26f;
-        _calloutTmp.enableWordWrapping = true;
+        _calloutTmp.textWrappingMode = TMPro.TextWrappingModes.Normal;
         _calloutTmp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
         _calloutTmp.color = Color.white;
         _calloutGo.SetActive(false);
@@ -1064,7 +1064,7 @@ public class UIMANAGER : MonoBehaviour
         // Rich-text sizes are authored in TrucoGameplayTimerBanner â€” disable auto-size so lines don't fight each other.
         tmp.enableAutoSizing = false;
         tmp.fontSize = 26f;
-        tmp.enableWordWrapping = true;
+        tmp.textWrappingMode = TMPro.TextWrappingModes.Normal;
         tmp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
         tmp.alignment = TMPro.TextAlignmentOptions.Center;
         tmp.verticalAlignment = TMPro.VerticalAlignmentOptions.Middle;

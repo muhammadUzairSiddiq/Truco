@@ -122,7 +122,7 @@ public static class TrucoUrpAssetVersionFix
 
             if (current < lastVersion)
             {
-                InvokeStaticMethod(typeof(UniversalRenderPipelineAsset), "UpgradeAsset", asset.GetInstanceID());
+                InvokeStaticMethod(typeof(UniversalRenderPipelineAsset), "UpgradeAsset", asset.GetEntityId());
                 so.Update();
                 current = version.intValue;
             }
@@ -166,7 +166,7 @@ public static class TrucoUrpAssetVersionFix
 
             if (current < lastVersion)
             {
-                InvokeStaticMethod(globalType, "UpgradeAsset", asset.GetInstanceID());
+                InvokeStaticMethod(globalType, "UpgradeAsset", asset.GetEntityId());
                 so.Update();
                 current = version.intValue;
             }
@@ -199,10 +199,10 @@ public static class TrucoUrpAssetVersionFix
         return globalType != null ? GetConstInt(globalType, "k_LastVersion") : -1;
     }
 
-    static void InvokeStaticMethod(Type type, string methodName, int instanceId)
+    static void InvokeStaticMethod(Type type, string methodName, object instanceId)
     {
         var method = type.GetMethod(methodName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-        method?.Invoke(null, new object[] { instanceId });
+        try { method?.Invoke(null, new object[] { instanceId }); } catch (ArgumentException) { }
     }
 
     static int GetConstInt(Type type, string name)

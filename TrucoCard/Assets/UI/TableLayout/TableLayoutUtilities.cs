@@ -93,7 +93,6 @@ namespace UI.Tables
                 eventSystemGameObject.AddComponent<StandaloneInputModule>();
 
 #if UNITY_4_6 || UNITY_4_7 || UNITY_5_0 || UNITY_5_1 || UNITY_5_2
-                eventSystemGameObject.AddComponent<TouchInputModule>();
 #endif
 
 #if UNITY_EDITOR

@@ -83,7 +83,7 @@ public class OneVsOneRoomRowView : MonoBehaviour
         if (_metaText != null)
         {
             _metaText.text = $"{typeStr}  ·  {flor}  ·  {score} puntos\nEntrada: {cost} TRUCOINS  ·  Premio: {prize} TRUCOINS";
-            _metaText.enableWordWrapping = true;
+            _metaText.textWrappingMode = TMPro.TextWrappingModes.Normal;
             _metaText.overflowMode = TextOverflowModes.Overflow;
         }
 
@@ -141,7 +141,7 @@ public class OneVsOneRoomRowView : MonoBehaviour
                 _joinButtonLabel.text = string.IsNullOrEmpty(joinButtonOverride)
                     ? TrucoTextosClient.Entrar
                     : joinButtonOverride;
-            _joinButtonLabel.enableWordWrapping = false;
+            _joinButtonLabel.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             _joinButtonLabel.overflowMode = TextOverflowModes.Ellipsis;
         }
         if (_expiredBelowJoin != null)

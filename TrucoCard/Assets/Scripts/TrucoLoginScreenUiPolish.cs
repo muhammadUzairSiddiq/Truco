@@ -126,6 +126,7 @@ public static class TrucoLoginScreenUiPolish
                 }
                 Place(oldLogo, .14f, .80f, .86f, .96f);
                 var logoImage = oldLogo.GetComponent<Image>(); if (logoImage != null) logoImage.preserveAspect = true;
+                TrucoRawImageAspect.Attach(oldLogo.GetComponent<RawImage>());
                 var title = panel.Find("Header")?.GetComponent<TextMeshProUGUI>();
                 if (title != null)
                 {

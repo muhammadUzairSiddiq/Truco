@@ -10,6 +10,10 @@ Date: 2026-12-20 · Version 1.0 (build 1)
 
 | # | Item | Status |
 |---|------|--------|
+| 3 | "JUGAR" badge above MESA 1vs1 / TORNEOS (`TrucoPlayTileBadge.cs`) | ✅ Done |
+| 4 | Terms §3: 1 Trucoin = G. 1.000 (ES + EN, `TrucoLegalGate.cs`) | ✅ Done |
+| 5 | Rules §4: "No es un juego de azar" (`TrucoLegalGate.cs`) | ✅ Done |
+| 2 | New Truco logo with traditional Spanish cards (from client reference, native aspect ratio via `TrucoRawImageAspect.cs`) | ✅ Done |
 | 6 | Permanent package name `com.trucopy.game` | ✅ Set |
 | — | Version reset: `bundleVersion 1.0`, `versionCode 1` | ✅ Set |
 | 24 | Permanent Android keystore `Keystore/trucopy-release.keystore` (alias `trucopy`) | ✅ Created & linked in Player Settings |
@@ -24,6 +28,7 @@ Date: 2026-12-20 · Version 1.0 (build 1)
 
 | # | Item |
 |---|------|
+| 1 | Web Admin Panel audit logs: "Recurso" column shows player username (e.g. arma3333) instead of user ID; transactions keep their codes – ✅ done |
 | 4 | Duplicate-operation protection (idempotency keys, atomic Mongo transactions for deductions, prizes, credits, refunds) – evidence |
 | 5 | JWT + refresh tokens, HTTPS/WSS, endpoint authorization, rate limiting, replay protection, server-side validation – evidence |
 | 19 | `arma1111` = only SuperAdmin; `admin@truco.com` → normal Admin (after client approval) |

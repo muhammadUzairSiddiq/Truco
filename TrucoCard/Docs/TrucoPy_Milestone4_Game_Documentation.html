@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrucoPy – Milestone 4 Game Documentation</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #2b1d12; font-size: 10.5pt; line-height: 1.45; }
+  h1 { font-size: 22pt; margin: 0 0 4px; color: #5a2d12; }
+  h2 { font-size: 14pt; color: #5a2d12; border-bottom: 2px solid #c9a227; padding-bottom: 3px; margin-top: 22px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; color: #3d2414; page-break-after: avoid; }
+  .sub { color: #6b5443; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; page-break-inside: avoid; }
+  th, td { border: 1px solid #d8cbbd; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #5a2d12; color: #fff; font-weight: 600; }
+  tr:nth-child(even) td { background: #faf5ef; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f3ece4; padding: 0 3px; border-radius: 3px; }
+  .ok { color: #1f7a3a; font-weight: 700; white-space: nowrap; }
+  .note { background: #fff7e0; border-left: 4px solid #c9a227; padding: 7px 10px; margin: 8px 0; }
+  ol, ul { margin: 4px 0 8px 20px; padding: 0; }
+  li { margin: 2px 0; }
+  .cover { text-align: center; padding: 30px 0 10px; }
+  .cover img { width: 300px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <img src="../Assets/Truco Assets/Logo.png" alt="TrucoPy">
+  <h1>TrucoPy – Milestone 4</h1>
+  <div class="sub">Game (Unity &amp; Photon) Documentation and Delivery · Version 1.0 (build 1) · December 2026</div>
+</div>
+
+<h2>1. Milestone 4 – Game-side delivery status</h2>
+<table>
+  <tr><th style="width:8%">#</th><th>Item</th><th style="width:14%">Status</th></tr>
+  <tr><td>23</td><td>Unity documentation (Section 4 of this document)</td><td class="ok">✔ Delivered</td></tr>
+  <tr><td>23</td><td>Photon documentation (Section 5 of this document)</td><td class="ok">✔ Delivered</td></tr>
+  <tr><td>24</td><td>Unity source code and assets (complete <code>TrucoCard</code> project)</td><td class="ok">✔ Ready</td></tr>
+  <tr><td>24</td><td>Final signed APK – package <code>com.trucopy.game</code>, version 1.0, build 1</td><td class="ok">✔ Ready</td></tr>
+  <tr><td>24</td><td>Permanent Android signing keystore (passwords shared only through a secure private channel)</td><td class="ok">✔ Ready</td></tr>
+  <tr><td>25</td><td>Security review of the game client: no hardcoded credentials, HTTPS only, server-side economy</td><td class="ok">✔ Done</td></tr>
+</table>
+
+<h3>Final corrections included in this APK</h3>
+<table>
+  <tr><th style="width:8%">#</th><th>Correction</th><th style="width:14%">Status</th></tr>
+  <tr><td>2</td><td>New Truco logo with traditional Spanish playing cards</td><td class="ok">✔ Done</td></tr>
+  <tr><td>3</td><td>"JUGAR" above "MESA 1vs1" and "TORNEOS"</td><td class="ok">✔ Done</td></tr>
+  <tr><td>4</td><td>Terms, Section 3: "Cada Trucoin tiene un valor equivalente a G. 1.000…"</td><td class="ok">✔ Done</td></tr>
+  <tr><td>5</td><td>Rules, Section 4: "…No es un juego de azar"</td><td class="ok">✔ Done</td></tr>
+  <tr><td>6</td><td>Permanent package name <code>com.trucopy.game</code></td><td class="ok">✔ Done</td></tr>
+  <tr><td>8</td><td>Initial match synchronization: cards, dealing and turn timer start at the same time on both devices (1vs1 and tournaments)</td><td class="ok">✔ Done</td></tr>
+</table>
+
+<h2>2. Final APK</h2>
+<table>
+  <tr><th style="width:35%">Setting</th><th>Value</th></tr>
+  <tr><td>Package name</td><td><code>com.trucopy.game</code></td></tr>
+  <tr><td>Version (versionName)</td><td>1.0 (first official version)</td></tr>
+  <tr><td>Build number (versionCode)</td><td>1</td></tr>
+  <tr><td>Signing</td><td>Release, permanent TrucoPy keystore, alias <code>trucopy</code></td></tr>
+  <tr><td>Build type</td><td>Release (Development Build off)</td></tr>
+  <tr><td>Architecture / minimum Android</td><td>ARM64 (IL2CPP) / Android 8.0 (API 26)</td></tr>
+</table>
+<div class="note">Because the package name changed, Android treats this as a new app. Uninstall the old version and install this APK. Player accounts and balances are kept on the server and are not affected.</div>
+
+<h2>3. Project overview</h2>
+<table>
+  <tr><th style="width:35%">Item</th><th>Value</th></tr>
+  <tr><td>Engine</td><td>Unity 6000.7.1f1 (Unity 6.7), URP 2D</td></tr>
+  <tr><td>Multiplayer</td><td>Photon PUN 2</td></tr>
+  <tr><td>Backend API</td><td><code>https://srv983121.hstgr.cloud/api</code> (HTTPS)</td></tr>
+  <tr><td>Other SDKs</td><td>Firebase, PlayFab SDK, LeanTween, TextMeshPro</td></tr>
+</table>
+<h3>Opening the project</h3>
+<ol>
+  <li>Install Unity Hub and <b>Unity 6000.7.1f1</b> with <b>Android Build Support</b> (OpenJDK, Android SDK &amp; NDK).</li>
+  <li>Unity Hub → <b>Add → Add project from disk</b> → select the <code>TrucoCard</code> folder.</li>
+  <li>The first import takes several minutes. Use this exact Unity version, because a different version may cause compile errors.</li>
+</ol>
+
+<h2>4. Unity documentation</h2>
+<h3>Scenes (build order)</h3>
+<table>
+  <tr><th style="width:25%">Scene</th><th>Purpose</th></tr>
+  <tr><td><code>InitScene</code></td><td>Startup and loading</td></tr>
+  <tr><td><code>LoginScreen</code></td><td>Login, registration, email verification (OTP), password recovery, Terms acceptance</td></tr>
+  <tr><td><code>MainMenu</code></td><td>1vs1 tables, tournaments, Trucoin wallet, profile, notifications</td></tr>
+  <tr><td><code>Gameplay</code></td><td>Truco match (1vs1 and tournament), spectator mode</td></tr>
+  <tr><td><code>AdminScene</code></td><td>In-app admin tools</td></tr>
+</table>
+<h3>Code structure (<code>Assets/</code>)</h3>
+<table>
+  <tr><th style="width:40%">Location</th><th>Responsibility</th></tr>
+  <tr><td><code>Scripts/GameManager.cs</code></td><td>Dealing, hand scoring, Envido, Flor, Truco, Mazo, match end</td></tr>
+  <tr><td><code>Scripts/TurnManager.cs</code></td><td>Turns and turn timer</td></tr>
+  <tr><td><code>TrucoMatchRules / TrucoRulePoints / TrucoCardRules</code></td><td>Game rules and point tables</td></tr>
+  <tr><td><code>Scripts/UIMANAGER.cs</code></td><td>Gameplay UI and challenge buttons</td></tr>
+  <tr><td><code>Scripts/OneVsOne/</code></td><td>1vs1 lobby, tables, entry fees, commission, refunds</td></tr>
+  <tr><td><code>Tournament*.cs, TrucoTournamentService.cs</code></td><td>Tournaments and brackets</td></tr>
+  <tr><td><code>TrucoWallet*.cs</code></td><td>Trucoin wallet, buying and selling (validated by the server)</td></tr>
+  <tr><td><code>Scripts/TrucoLegalGate.cs</code></td><td>Terms, Policies and Game Rules texts (Spanish / English)</td></tr>
+  <tr><td><code>Scripts/Admin/</code></td><td>In-app admin tools, audit log, maintenance mode</td></tr>
+  <tr><td><code>Scripts/UI/</code></td><td>Theme, animations, dialogs, notifications</td></tr>
+  <tr><td><code>__TrucoCard/Code/Core/TrucoCardAPI/</code></td><td>Communication with the backend API</td></tr>
+  <tr><td><code>Truco Assets/Logo.png</code></td><td>Game logo</td></tr>
+</table>
+<h3>Configuration</h3>
+<ul>
+  <li><b>Server address:</b> asset <code>TrucoApiEndpointsSO</code> (and <code>ApiConfig.cs</code>). Change it there to use another server, then build again.</li>
+  <li><b>Terms / Rules texts:</b> <code>Scripts/TrucoLegalGate.cs</code>. A new APK is needed after any text change.</li>
+  <li><b>Economy:</b> balances, entry fees, prizes, commissions and refunds are calculated only on the server. The game only displays them.</li>
+</ul>
+<h3>Match synchronization</h3>
+<p>When a match starts, the host sends the cards together with a common start time based on the Photon server clock. Both devices show the cards and start the turn timer at that same moment, in 1vs1 matches and in tournaments.</p>
+
+<h2>5. Photon documentation</h2>
+<table>
+  <tr><th style="width:30%">Setting</th><th>Value</th></tr>
+  <tr><td>SDK</td><td>Photon PUN 2</td></tr>
+  <tr><td>Settings file</td><td><code>Assets/Photon/PhotonUnityNetworking/Resources/PhotonServerSettings.asset</code></td></tr>
+  <tr><td>App ID (Realtime)</td><td>Stored in the settings file and on the Photon Dashboard</td></tr>
+  <tr><td>App Version</td><td><code>trucopy-1.0.0</code> (players only match with the same app version)</td></tr>
+  <tr><td>Region</td><td><code>sa</code> (South America). All players connect to the same region.</td></tr>
+  <tr><td>Authentication</td><td>The server issues a ticket before the player connects to Photon (<code>TrucoPhotonAuthentication.cs</code>)</td></tr>
+  <tr><td>Reconnection</td><td>Automatic return to an ongoing match (<code>TrucoPunReconnectionManager.cs</code>)</td></tr>
+</table>
+<ul>
+  <li><b>Photon account:</b> the Photon application should be in your own Photon account. Remove developer accounts that are no longer needed. If the App ID changes, update <code>PhotonServerSettings.asset</code> and build a new APK.</li>
+  <li><b>Capacity:</b> check the CCU (concurrent users) limit of your Photon plan and upgrade it when the number of players grows.</li>
+</ul>
+
+<h2>6. Building the APK</h2>
+<ol>
+  <li><b>File → Build Profiles → Android</b> (select Switch Platform if Android is not active).</li>
+  <li><b>Player Settings → Other Settings:</b> Package Name <code>com.trucopy.game</code>, Version <code>1.0</code>, Bundle Version Code <code>1</code>, Scripting Backend IL2CPP, Target Architecture ARM64, Minimum API Level 26.</li>
+  <li><b>Player Settings → Publishing Settings:</b> enable Custom Keystore → <code>Keystore/trucopy-release.keystore</code>, alias <code>trucopy</code>, then enter the keystore and key passwords. Unity does not save them, so enter them each time the project is opened.</li>
+  <li>Make sure <b>Development Build</b> is <b>off</b>.</li>
+  <li>Click <b>Build</b> and choose the output name, e.g. <code>TrucoPy_v1.0_b1.apk</code>.</li>
+</ol>
+<h3>Future updates</h3>
+<ul>
+  <li>Always increase the Bundle Version Code (2, 3, 4…) and update the Version (1.0.1, 1.1…).</li>
+  <li>Always sign with the <b>same keystore</b>. An APK signed with another key cannot be installed over the existing app.</li>
+  <li>For Google Play, enable <b>Build App Bundle (AAB)</b> in the Build Profile.</li>
+</ul>
+<div class="note"><b>Keystore safety:</b> keep the keystore file and its passwords in at least two safe places. Never publish them in a public repository or send them by email or chat. If the keystore is lost, the app can no longer be updated under the same package name.</div>
+
+<h2>7. Game security (client side)</h2>
+<ul>
+  <li>No passwords or secret keys are written in the game code.</li>
+  <li>All communication with the server uses HTTPS.</li>
+  <li>Trucoins, entry fees, prizes and refunds are controlled by the server, so the game cannot change balances.</li>
+  <li>Release builds are made with Development Build turned off.</li>
+</ul>
+
+</body>
+</html>

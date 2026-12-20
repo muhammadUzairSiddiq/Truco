@@ -13,9 +13,6 @@ public static class TrucoEventSystem
         if (events == null) events = new GameObject("EventSystem", typeof(EventSystem)).GetComponent<EventSystem>();
 #if ENABLE_INPUT_SYSTEM
         foreach (var legacy in events.GetComponents<StandaloneInputModule>()) legacy.enabled = false;
-#pragma warning disable CS0618
-        foreach (var legacy in events.GetComponents<TouchInputModule>()) legacy.enabled = false;
-#pragma warning restore CS0618
         var input = events.currentInputModule as InputSystemUIInputModule;
         if (input == null) input = events.GetComponent<InputSystemUIInputModule>();
         if (input == null) input = events.gameObject.AddComponent<InputSystemUIInputModule>();

@@ -72,7 +72,7 @@ public class TournamentCardItem : MonoBehaviour
         _titleText.fontSizeMin = 26f;
         _titleText.fontSizeMax = 36f;
         _titleText.overflowMode = TextOverflowModes.Ellipsis;
-        _titleText.enableWordWrapping = false;
+        _titleText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
 
         var badge = new GameObject("Badge", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
         badge.transform.SetParent(header, false);
@@ -194,7 +194,7 @@ public class TournamentCardItem : MonoBehaviour
         var t = MakeTmp(parent, "T", 25f, FontStyles.Normal, TrucoClubUI.Cream);
         t.text = text ?? "";
         t.alignment = TextAlignmentOptions.MidlineLeft;
-        t.enableWordWrapping = false;
+        t.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Ellipsis;
         var le = t.GetComponent<LayoutElement>();
         if (le == null) le = t.gameObject.AddComponent<LayoutElement>();

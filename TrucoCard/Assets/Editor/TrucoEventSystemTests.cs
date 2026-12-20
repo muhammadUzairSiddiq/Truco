@@ -66,12 +66,8 @@ public sealed class TrucoEventSystemTests
     {
         var events = CreateEvents();
         var legacy = events.gameObject.AddComponent<StandaloneInputModule>();
-#pragma warning disable CS0618
-        var touch = events.gameObject.AddComponent<TouchInputModule>();
-#pragma warning restore CS0618
         TrucoEventSystem.Ensure();
         Assert.IsFalse(legacy.enabled);
-        Assert.IsFalse(touch.enabled);
         var input = events.GetComponent<InputSystemUIInputModule>();
         Assert.IsNotNull(input);
         Assert.IsTrue(input.enabled);

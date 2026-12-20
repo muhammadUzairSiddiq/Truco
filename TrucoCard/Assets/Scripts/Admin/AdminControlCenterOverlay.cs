@@ -436,7 +436,7 @@ public class AdminControlCenterOverlay : MonoBehaviour
         t.text = text;
         t.fontSize = size;
         t.color = Color.white;
-        t.enableWordWrapping = true;
+        t.textWrappingMode = TMPro.TextWrappingModes.Normal;
         t.overflowMode = TextOverflowModes.Truncate;
         if (TMP_Settings.defaultFontAsset != null) t.font = TMP_Settings.defaultFontAsset;
         return t;

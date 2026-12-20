@@ -72,7 +72,7 @@ public class TrucoMaintenanceBanner : MonoBehaviour
         _label.alignment = TextAlignmentOptions.Center;
         _label.fontSize = 28;
         _label.color = Color.white;
-        _label.enableWordWrapping = true;
+        _label.textWrappingMode = TMPro.TextWrappingModes.Normal;
         if (TMP_Settings.defaultFontAsset != null) _label.font = TMP_Settings.defaultFontAsset;
         gameObject.SetActive(false);
     }

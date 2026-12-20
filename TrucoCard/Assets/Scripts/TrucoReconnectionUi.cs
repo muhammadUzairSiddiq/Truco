@@ -72,7 +72,7 @@ public class TrucoReconnectionUi : MonoBehaviour
         _label.alignment = TextAlignmentOptions.Center;
         _label.fontStyle = FontStyles.Bold;
         _label.color = Color.white;
-        _label.enableWordWrapping = true;
+        _label.textWrappingMode = TMPro.TextWrappingModes.Normal;
         _label.richText = true;
         _label.raycastTarget = false;
         if (TMP_Settings.defaultFontAsset != null)
