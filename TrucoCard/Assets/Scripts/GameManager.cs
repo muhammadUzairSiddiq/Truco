@@ -1035,8 +1035,8 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
                 _player1Cards.Add(_card);
                 cards[i].SetupCard(_card.suit, _card.rank);
             }
-            UIMANAGER.Instance?.ShowDealtHandCards();
-            if (MultiplayerController.IsTournamentActive) _tournamentDealRendered = UIMANAGER.Instance != null;
+            double revealAt = PhotonNetwork.Time + DealRevealLeadSeconds;
+            ScheduleSyncedDealReveal(revealAt);
             List<DeckCards> player2Cards = new List<DeckCards>();
             for (int i = 0; i < 3; i++)
             {
@@ -1046,7 +1046,8 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
             }
             string player1JsonString = JsonUtility.ToJson(new DeckCardsWrapper { cards = _player1Cards, actorNumber = SeatOneActor, handRound = _handSeats.Round });
             string player2JsonString = JsonUtility.ToJson(new DeckCardsWrapper { cards = _player2Cards, actorNumber = SeatTwoActor, handRound = _handSeats.Round });
-            string jsonString = player1JsonString + "!" + player2JsonString;
+            string jsonString = player1JsonString + "!" + player2JsonString + "!"
+                + revealAt.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
             RaiseEventOptions options = new RaiseEventOptions
             {
                 Receivers = ReceiverGroup.Others,
@@ -1060,6 +1061,29 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
                 photonView.RPC(nameof(NoFlor), RpcTarget.OthersBuffered);
             }
         }
+    }
+
+    // Point 8: both devices reveal the dealt hand and start the turn clock at the same Photon
+    // server time. The lead covers event delivery to the guest (typically < 1 s on mobile).
+    const double DealRevealLeadSeconds = 1.2;
+    Coroutine _dealRevealRoutine;
+
+    void ScheduleSyncedDealReveal(double revealAt)
+    {
+        if (_dealRevealRoutine != null) StopCoroutine(_dealRevealRoutine);
+        _dealRevealRoutine = StartCoroutine(SyncedDealRevealRoutine(revealAt));
+    }
+
+    System.Collections.IEnumerator SyncedDealRevealRoutine(double revealAt)
+    {
+        // Late event (revealAt already passed) or legacy payload: reveal now, but keep the shared clock.
+        while (revealAt > 0 && PhotonNetwork.Time < revealAt && revealAt - PhotonNetwork.Time < 5.0)
+            yield return null;
+        _dealRevealRoutine = null;
+        UIMANAGER.Instance?.ShowDealtHandCards();
+        if (MultiplayerController.IsTournamentActive) _tournamentDealRendered = UIMANAGER.Instance != null;
+        if (revealAt > 0 && !cardPlayed)
+            TurnManager.Instance?.RestartTurnTimersIfActive(false, revealAt);
     }
 
     public static bool CanApplyHandSnapshot(TrucoHandSeats current, int snapshotRound) =>
@@ -1089,9 +1113,15 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
             if (MultiplayerController.IsTournamentActive && (!TrucoTournamentHandReady.IsActiveTable()
                 || photonEvent.Sender != PhotonNetwork.MasterClient?.ActorNumber)) return;
             string jsonString = photonEvent.CustomData as string;
-            if (string.IsNullOrEmpty(jsonString) || jsonString.Split('!').Length != 2) return;
-            string player1Cards = jsonString.Split("!")[0];
-            string player2Cards = jsonString.Split("!")[1];
+            if (string.IsNullOrEmpty(jsonString)) return;
+            string[] dealParts = jsonString.Split('!');
+            if (dealParts.Length != 2 && dealParts.Length != 3) return;
+            string player1Cards = dealParts[0];
+            string player2Cards = dealParts[1];
+            double revealAt = -1;
+            if (dealParts.Length == 3)
+                double.TryParse(dealParts[2], System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out revealAt);
             DeckCardsWrapper _cardWrapper1 = JsonUtility.FromJson<DeckCardsWrapper>(player1Cards);
             DeckCardsWrapper _cardWrapper2 = JsonUtility.FromJson<DeckCardsWrapper>(player2Cards);
             if (!TrucoHandSeats.TryRestore(_cardWrapper1, _cardWrapper2, DataHandler.Instance.roundNumber,
@@ -1114,8 +1144,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
                     cards[i].SetupCard(localCards[i].suit, localCards[i].rank);
                 }
             }
-            UIMANAGER.Instance?.ShowDealtHandCards();
-            if (MultiplayerController.IsTournamentActive) _tournamentDealRendered = UIMANAGER.Instance != null;
+            ScheduleSyncedDealReveal(revealAt);
             if (OneVsOneMatchSession.WithFlor && !PlayerHasFlor())
             {
                 deniedFlor = true;
