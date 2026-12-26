@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrucoPy - Milestone 4 Status and Deliverables</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #2b1d12; font-size: 10.5pt; line-height: 1.45; }
+  h1 { font-size: 22pt; margin: 0 0 4px; color: #5a2d12; }
+  h2 { font-size: 14pt; color: #5a2d12; border-bottom: 2px solid #c9a227; padding-bottom: 3px; margin-top: 22px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; color: #3d2414; page-break-after: avoid; }
+  .sub { color: #6b5443; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; page-break-inside: avoid; }
+  th, td { border: 1px solid #d8cbbd; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #5a2d12; color: #fff; font-weight: 600; }
+  tr:nth-child(even) td { background: #faf5ef; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f3ece4; padding: 0 3px; border-radius: 3px; }
+  .ok { color: #1f7a3a; font-weight: 700; white-space: nowrap; }
+  .note { background: #fff7e0; border-left: 4px solid #c9a227; padding: 7px 10px; margin: 8px 0; }
+  ol, ul { margin: 4px 0 8px 20px; padding: 0; }
+  li { margin: 2px 0; }
+  .cover { text-align: center; padding: 30px 0 10px; }
+  .cover img { width: 300px; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <img src="../Assets/Truco Assets/Logo.png" alt="TrucoPy">
+  <h1>TrucoPy – Milestone 4</h1>
+  <div class="sub">Security, Economy &amp; Final Delivery · Game and Backend Delivery · December 2026</div>
+</div>
+
+<h2>1. Delivery status</h2>
+<p>17 of the 25 verification points were already confirmed by the client. This document covers the remaining 8 points and the final game delivery.</p>
+<table>
+  <tr><th style="width:7%">#</th><th>Deliverable</th><th style="width:38%">Status</th></tr>
+  <tr><td>4</td><td>Protection against duplicate financial operations</td><td class="ok">✔ Done</td></tr>
+  <tr><td>5</td><td>Connection, session and authorization security</td><td class="ok">✔ Done</td></tr>
+  <tr><td>19</td><td>arma1111 as the only SuperAdmin</td><td><span class="ok">✔ Prepared</span><br>To be applied after client approval</td></tr>
+  <tr><td>21</td><td>Test accounts proposed for removal and reset procedure</td><td><span class="ok">✔ Prepared</span><br>To be applied after client approval</td></tr>
+  <tr><td>22</td><td>Full backup and restoration test</td><td class="ok">✔ Done</td></tr>
+  <tr><td>23</td><td>Documentation: backend, Admin Panel, Unity and Photon</td><td class="ok">✔ Done</td></tr>
+  <tr><td>24</td><td>Final signed APK and permanent keystore</td><td class="ok">✔ Delivered</td></tr>
+  <tr><td>24</td><td>Source code: Unity, backend and Web Admin Panel</td><td><b>Ready. Pending until the Milestone 4 payment is released.</b></td></tr>
+  <tr><td>24</td><td>Deployment configuration and server, MongoDB and Photon access</td><td>Ready for handover according to the agreed terms</td></tr>
+  <tr><td>25</td><td>Final security review</td><td class="ok">✔ Done</td></tr>
+  <tr><td>25</td><td>Technical support procedure</td><td><span class="ok">✔ Done</span><br>Support terms to be agreed</td></tr>
+</table>
+
+<h2>2. Game delivery (Unity)</h2>
+<table>
+  <tr><th>Item</th><th style="width:24%">Status</th></tr>
+  <tr><td>Final signed APK: package <code>com.trucopy.game</code>, version 1.0, build 1</td><td class="ok">✔ Delivered</td></tr>
+  <tr><td>Permanent Android signing keystore</td><td class="ok">✔ Delivered</td></tr>
+  <tr><td>Unity and Photon documentation</td><td class="ok">✔ Delivered</td></tr>
+  <tr><td>New logo, "JUGAR" labels, Terms and Game Rules texts</td><td class="ok">✔ Included in the APK</td></tr>
+  <tr><td>Initial match synchronization in 1vs1 and tournaments</td><td class="ok">✔ Included in the APK</td></tr>
+</table>
+
+<h2>3. Backend security (points 4 and 5)</h2>
+<p><b>Protected against double execution:</b> room entry and joining, 1vs1 prizes, refunds, tournament entry and prizes, admin credits and debits, purchases, sales and withdrawals. A request sent several times at once is executed only once.</p>
+<table>
+  <tr><th style="width:27%">Area</th><th>What is in place</th></tr>
+  <tr><td>Tokens and sessions</td><td>Signed and encrypted tokens, rotated refresh tokens, separate game and panel sessions</td></tr>
+  <tr><td>Connection</td><td>HTTPS with TLS 1.3 and HSTS; WSS for realtime</td></tr>
+  <tr><td>Authorization</td><td>Every admin route checks the role; the realtime room is for staff only</td></tr>
+  <tr><td>Rate limiting</td><td>Login is limited to 5 attempts per 15 minutes</td></tr>
+  <tr><td>Replay protection</td><td>Requests carry a nonce and a timestamp</td></tr>
+  <tr><td>Photon webhooks</td><td>Refused when the secret is missing</td></tr>
+  <tr><td>Financial operations</td><td>Amounts, players and declared winners are checked on the server</td></tr>
+</table>
+<p><b>Evidence:</b> <code>SECURITY_VERIFICATION_REPORT.md</code>, sections 4 and 5. Verification test suite: 56 of 56 checks passed.</p>
+
+<h2>4. SuperAdmin and test data (points 19 and 21)</h2>
+<ul>
+  <li><b>SuperAdmin:</b> the change is prepared and tested but has not been run in production. After approval, arma1111 becomes the only SuperAdmin and admin@truco.com becomes a normal Admin. The change is saved in the Audit Log.</li>
+  <li><b>Test accounts and reset:</b> the list and the reset procedure are ready. Nothing has been deleted or reset. The client approves or edits the list, a full backup is taken, and only then is the approved plan applied. Matches, tournaments and transactions are archived, not deleted.</li>
+</ul>
+
+<h2>5. Backup and restoration (point 22)</h2>
+<ul>
+  <li>Restoration test in a separate environment: 69 of 69 documents restored and 8 of 8 integrity checks passed.</li>
+  <li>The check also detects a damaged or incomplete copy.</li>
+  <li>The production backup has been completed.</li>
+</ul>
+
+<h2>6. Documentation (point 23)</h2>
+<table>
+  <tr><th style="width:38%">Document</th><th>File</th></tr>
+  <tr><td>Unity</td><td><code>TrucoPy_Unity_Documentation.pdf</code></td></tr>
+  <tr><td>Photon</td><td><code>TrucoPy_Photon_Documentation.pdf</code></td></tr>
+  <tr><td>Administrator Manual</td><td><code>ADMIN_MANUAL.md</code></td></tr>
+  <tr><td>Economy Guide</td><td><code>ECONOMY_GUIDE.md</code></td></tr>
+  <tr><td>Backend and API</td><td><code>TECHNICAL_REFERENCE.md</code>, Swagger at <code>/api-docs</code></td></tr>
+  <tr><td>MongoDB</td><td><code>MONGODB_GUIDE.md</code></td></tr>
+  <tr><td>Deployment and environment variables</td><td><code>DEPLOYMENT_AND_OPERATIONS.md</code></td></tr>
+  <tr><td>Backup and Restoration</td><td><code>BACKUP_AND_RESTORE.md</code></td></tr>
+  <tr><td>Maintenance and support</td><td><code>MAINTENANCE_AND_SUPPORT.md</code></td></tr>
+</table>
+
+<h2>7. Source code and handover (point 24)</h2>
+<div class="note"><b>Source code: pending until the Milestone 4 payment is released.</b> The Unity project with its assets, the backend and the Web Admin Panel are ready, and will be handed over once the payment is released.</div>
+<ul>
+  <li>The <code>.env</code> file and all credentials are sent through a secure private channel only.</li>
+  <li>At handover, developer accounts are demoted and all credentials used during development are rotated.</li>
+</ul>
+
+<h2>8. Security review and support (point 25)</h2>
+<ul>
+  <li><b>Backend and Admin Panel:</b> no backdoor routes, hardcoded passwords or keys, or hidden remote access were found. Developer accounts and permissions are listed. The remaining risks (R1–R5) and recommendations are in <code>SECURITY_VERIFICATION_REPORT.md</code>.</li>
+  <li><b>Unity game:</b> no hardcoded passwords or secret keys were found in the game scripts.</li>
+  <li><b>Support:</b> severity levels, urgent steps when money is at risk, and bug report contents are defined in <code>MAINTENANCE_AND_SUPPORT.md</code>, section 6. The support period, contact channel and response times are to be agreed with Octal Labs.</li>
+</ul>
+<div class="note">Server-side card dealing, turn validation and Truco, Envido and Flor scoring are not part of the current version. They are described in the separate Milestone 5 document.</div>
+
+<h2>9. Next steps</h2>
+<table>
+  <tr><th style="width:24%">Responsible</th><th>Action</th></tr>
+  <tr><td>Client</td><td>Review the evidence for points 4, 5 and 25. Approve points 19 and 21 in writing.</td></tr>
+  <tr><td>Backend</td><td>Apply points 19 and 21 after the client's approval</td></tr>
+  <tr><td>Client</td><td>Release the Milestone 4 payment</td></tr>
+  <tr><td>Backend + Unity</td><td>Hand over the source code after the payment is released</td></tr>
+</table>
+
+</body>
+</html>

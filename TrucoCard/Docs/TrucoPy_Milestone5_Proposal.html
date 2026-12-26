@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrucoPy - Milestone 5 Proposal</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #2b1d12; font-size: 10.5pt; line-height: 1.45; }
+  h1 { font-size: 22pt; margin: 0 0 4px; color: #5a2d12; }
+  h2 { font-size: 14pt; color: #5a2d12; border-bottom: 2px solid #c9a227; padding-bottom: 3px; margin-top: 22px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; color: #3d2414; page-break-after: avoid; }
+  .sub { color: #6b5443; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; page-break-inside: avoid; }
+  th, td { border: 1px solid #d8cbbd; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #5a2d12; color: #fff; font-weight: 600; }
+  tr:nth-child(even) td { background: #faf5ef; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f3ece4; padding: 0 3px; border-radius: 3px; }
+  .ok { color: #1f7a3a; font-weight: 700; white-space: nowrap; }
+  .note { background: #fff7e0; border-left: 4px solid #c9a227; padding: 7px 10px; margin: 8px 0; }
+  ol, ul { margin: 4px 0 8px 20px; padding: 0; }
+  li { margin: 2px 0; }
+  .cover { text-align: center; padding: 30px 0 10px; }
+  .cover img { width: 300px; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <img src="../Assets/Truco Assets/Logo.png" alt="TrucoPy">
+  <h1>TrucoPy – Milestone 5</h1>
+  <div class="sub">Server-Side Gameplay &amp; Card Security · Technical Proposal · December 2026</div>
+</div>
+
+<h2>1. Objective</h2>
+<p>Move all critical gameplay decisions from the players' devices to the backend, so that TrucoPy is fair and secure in 1vs1 matches and in 4-player and 8-player tournaments.</p>
+<table>
+  <tr><th style="width:28%">Area</th><th>Current version</th><th>After Milestone 5</th></tr>
+  <tr><td>Deck, shuffling and dealing</td><td>Host player's device</td><td>Backend</td></tr>
+  <tr><td>Cards on each device</td><td>Both hands are present in the game data</td><td>Only the player's own cards. An opponent's card arrives when it is played.</td></tr>
+  <tr><td>Turns and played cards</td><td>Checked on the players' devices</td><td>Validated by the backend</td></tr>
+  <tr><td>Truco, Envido and Flor scoring</td><td>Calculated on the players' devices</td><td>Calculated by the backend</td></tr>
+  <tr><td>Hand and match winners</td><td>Hand winners determined on the players' devices</td><td>Hand and match winners determined by the backend</td></tr>
+</table>
+
+<h2>2. Scope of work</h2>
+<h3>Backend</h3>
+<ul>
+  <li>Server-side deck generation, shuffling and card dealing for every hand.</li>
+  <li>Private delivery of cards: each player receives only their own hand.</li>
+  <li>Validation of turns, played cards and permitted actions.</li>
+  <li>Truco, Envido and Flor rules and scoring, with and without Flor, to 15 and 30 points.</li>
+  <li>Determination of hand and match winners.</li>
+  <li>Independent validation of results, rewards, commissions and Trucoin transactions.</li>
+  <li>Match state stored on the server, with secure reconnection.</li>
+</ul>
+<h3>Unity game</h3>
+<ul>
+  <li>Remove deck creation, dealing and scoring decisions from the device.</li>
+  <li>Receive cards, turns, scores and results from the backend.</li>
+  <li>Send each player action to the backend and show it once it is accepted.</li>
+  <li>Restore the match from the server after a reconnection, without exposing the opponent's cards.</li>
+  <li>Keep dealing, card display and turn timers synchronized on both devices.</li>
+</ul>
+<h3>Tournaments</h3>
+<ul>
+  <li>Apply the same server-side logic to every match in 4-player and 8-player tournaments.</li>
+</ul>
+
+<h2>3. Implementation plan and expected time</h2>
+<table>
+  <tr><th style="width:26%">Phase</th><th>Work</th><th style="width:19%">Responsible</th><th style="width:17%">Expected time</th></tr>
+  <tr><td>1. Technical design</td><td>Match flow, messages between game and server, and rules to be moved to the backend</td><td>Backend + Unity</td><td>0.5 – 1 week</td></tr>
+  <tr><td>2. Backend development</td><td>Dealing, validation, scoring, winners, match state and reconnection</td><td>Backend</td><td>1.5 – 3 weeks</td></tr>
+  <tr><td>3. Unity integration</td><td>Connect gameplay, reconnection and tournaments to the new server logic</td><td>Unity</td><td>1 – 2 weeks</td></tr>
+  <tr><td>4. Testing and fixes</td><td>Full gameplay regression, security tests, corrections and new APK</td><td>Backend + Unity + Client</td><td>1 – 2 weeks</td></tr>
+  <tr><td colspan="3"><b>Total expected time</b></td><td><b>1 – 2 months</b></td></tr>
+</table>
+
+<h2>4. Acceptance tests</h2>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:32%">Test</th><th>Expected result</th></tr>
+  <tr><td>1</td><td>Inspect the data received by each device</td><td>The opponent's unplayed cards are never present</td></tr>
+  <tr><td>2</td><td>Modified APK tries to read hidden cards</td><td>No hidden card can be obtained</td></tr>
+  <tr><td>3</td><td>Play a card the player does not hold, or play out of turn</td><td>Rejected by the backend</td></tr>
+  <tr><td>4</td><td>Send a false score, winner or result</td><td>Rejected. Rewards and balances do not change.</td></tr>
+  <tr><td>5</td><td>Truco, Envido and Flor, with and without Flor, to 15 and 30 points</td><td>Backend scoring is correct and identical on both devices</td></tr>
+  <tr><td>6</td><td>Disconnect and reconnect during a match</td><td>Same turn, cards, score and pending challenge are restored</td></tr>
+  <tr><td>7</td><td>Complete 4-player and 8-player tournaments</td><td>Winners advance correctly and the prize is credited once</td></tr>
+  <tr><td>8</td><td>Repeat the same result or reward request</td><td>Processed only once</td></tr>
+</table>
+
+<h2>5. Deliverables</h2>
+<ul>
+  <li>Updated backend and Unity source code.</li>
+  <li>New signed APK.</li>
+  <li>Acceptance test report with evidence.</li>
+  <li>Updated backend, Unity and Photon documentation.</li>
+</ul>
+
+</body>
+</html>

@@ -12,7 +12,7 @@ Version 1.0 (build 1) · Package `com.trucopy.game`
 | Platform | Android (IL2CPP, ARM64, minimum Android 8.0 / API 26) |
 | Multiplayer | Photon PUN 2 |
 | Backend API | `https://srv983121.hstgr.cloud/api` (HTTPS) |
-| Other SDKs | Firebase, PlayFab SDK, LeanTween, TextMeshPro |
+| Other SDKs | Firebase, LeanTween, TextMeshPro |
 
 ---
 
@@ -34,7 +34,6 @@ Version 1.0 (build 1) · Package `com.trucopy.game`
 | `LoginScreen` | Login, registration, email verification (OTP), password recovery, Terms acceptance |
 | `MainMenu` | Lobby: 1vs1 tables, tournaments, wallet (Trucoins), profile, notifications |
 | `Gameplay` | Truco match (1vs1 and tournament), spectator mode |
-| `AdminScene` | In-app admin tools |
 
 ### Code structure (`Assets/`)
 
@@ -48,7 +47,6 @@ Version 1.0 (build 1) · Package `com.trucopy.game`
 | `Scripts/Tournament*.cs`, `TrucoTournamentService.cs` | Tournaments and brackets |
 | `Scripts/TrucoWallet*.cs` | Trucoin wallet, buying and selling (validated by the server) |
 | `Scripts/TrucoLegalGate.cs` | Terms, Policies and Game Rules texts (Spanish / English) |
-| `Scripts/Admin/` | In-app admin tools, audit log, maintenance mode |
 | `Scripts/UI/` | Theme, animations, dialogs, notifications |
 | `__TrucoCard/Code/Core/TrucoCardAPI/` | Communication with the backend API |
 | `Truco Assets/Logo.png` | Game logo |
@@ -61,7 +59,11 @@ Version 1.0 (build 1) · Package `com.trucopy.game`
 
 ### Match synchronization
 
-When a match starts, the host sends the cards together with a common start time based on the Photon server clock. Both devices show the cards and start the turn timer at that same moment, in 1vs1 matches and in tournaments.
+At the start of a match, both devices use a common start time based on the Photon server clock. They show the cards and start the turn timer at that same moment, in 1vs1 matches and in tournaments.
+
+### Card dealing
+
+In the current version, the host player's device shuffles the deck and deals the cards through Photon. The backend does not generate or validate the cards. The opponent's unplayed cards are not shown on screen, but both hands are present in the game data on both devices. Server-side dealing and validation would require a separate backend and Unity development phase.
 
 ---
 
@@ -122,5 +124,5 @@ When a match starts, the host sends the cards together with a common start time 
 
 - No passwords or secret keys are written in the game code.
 - All communication with the server uses HTTPS.
-- The economy (Trucoins, entry fees, prizes, refunds) is controlled by the server, so the game cannot change balances.
+- The economy (Trucoins, entry fees, prizes, refunds) is controlled by the server.
 - Release builds are made with Development Build turned off.

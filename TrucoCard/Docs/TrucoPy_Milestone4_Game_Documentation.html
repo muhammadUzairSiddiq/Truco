@@ -71,7 +71,7 @@
   <tr><td>Engine</td><td>Unity 6000.7.1f1 (Unity 6.7), URP 2D</td></tr>
   <tr><td>Multiplayer</td><td>Photon PUN 2</td></tr>
   <tr><td>Backend API</td><td><code>https://srv983121.hstgr.cloud/api</code> (HTTPS)</td></tr>
-  <tr><td>Other SDKs</td><td>Firebase, PlayFab SDK, LeanTween, TextMeshPro</td></tr>
+  <tr><td>Other SDKs</td><td>Firebase, LeanTween, TextMeshPro</td></tr>
 </table>
 <h3>Opening the project</h3>
 <ol>
@@ -88,7 +88,6 @@
   <tr><td><code>LoginScreen</code></td><td>Login, registration, email verification (OTP), password recovery, Terms acceptance</td></tr>
   <tr><td><code>MainMenu</code></td><td>1vs1 tables, tournaments, Trucoin wallet, profile, notifications</td></tr>
   <tr><td><code>Gameplay</code></td><td>Truco match (1vs1 and tournament), spectator mode</td></tr>
-  <tr><td><code>AdminScene</code></td><td>In-app admin tools</td></tr>
 </table>
 <h3>Code structure (<code>Assets/</code>)</h3>
 <table>
@@ -101,7 +100,6 @@
   <tr><td><code>Tournament*.cs, TrucoTournamentService.cs</code></td><td>Tournaments and brackets</td></tr>
   <tr><td><code>TrucoWallet*.cs</code></td><td>Trucoin wallet, buying and selling (validated by the server)</td></tr>
   <tr><td><code>Scripts/TrucoLegalGate.cs</code></td><td>Terms, Policies and Game Rules texts (Spanish / English)</td></tr>
-  <tr><td><code>Scripts/Admin/</code></td><td>In-app admin tools, audit log, maintenance mode</td></tr>
   <tr><td><code>Scripts/UI/</code></td><td>Theme, animations, dialogs, notifications</td></tr>
   <tr><td><code>__TrucoCard/Code/Core/TrucoCardAPI/</code></td><td>Communication with the backend API</td></tr>
   <tr><td><code>Truco Assets/Logo.png</code></td><td>Game logo</td></tr>
@@ -113,7 +111,10 @@
   <li><b>Economy:</b> balances, entry fees, prizes, commissions and refunds are calculated only on the server. The game only displays them.</li>
 </ul>
 <h3>Match synchronization</h3>
-<p>When a match starts, the host sends the cards together with a common start time based on the Photon server clock. Both devices show the cards and start the turn timer at that same moment, in 1vs1 matches and in tournaments.</p>
+<p>At the start of a match, both devices use a common start time based on the Photon server clock. They show the cards and start the turn timer at that same moment, in 1vs1 matches and in tournaments.</p>
+<h3>Card dealing</h3>
+<p>In the current version, the host player's device shuffles the deck and deals the cards through Photon. The backend does not generate or validate the cards. The opponent's unplayed cards are not shown on screen, but both hands are present in the game data on both devices. Server-side dealing and validation would require a separate backend and Unity development phase.</p>
+
 
 <h2>5. Photon documentation</h2>
 <table>
@@ -151,7 +152,7 @@
 <ul>
   <li>No passwords or secret keys are written in the game code.</li>
   <li>All communication with the server uses HTTPS.</li>
-  <li>Trucoins, entry fees, prizes and refunds are controlled by the server, so the game cannot change balances.</li>
+  <li>Trucoins, entry fees, prizes and refunds are controlled by the server.</li>
   <li>Release builds are made with Development Build turned off.</li>
 </ul>
 
